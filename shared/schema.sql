@@ -9,8 +9,11 @@ CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   email TEXT NOT NULL UNIQUE,
   gmail_credentials JSONB,
+  gmail_last_history_id TEXT,
+  gmail_last_polled_at TIMESTAMPTZ,
   usps_credentials JSONB,
   knot_user_id TEXT,
+  knot_last_transaction_at TIMESTAMPTZ,
   policy_doc_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -31,6 +34,7 @@ CREATE TABLE IF NOT EXISTS cases (
     'resolved_won', 'resolved_lost', 'resolved_partial', 'cancelled'
   )),
   adverse_action_doc TEXT NOT NULL,
+  source_external_id TEXT,
   classification JSONB,
   research JSONB,
   drafted_appeal_url TEXT,
@@ -54,6 +58,9 @@ CREATE TABLE IF NOT EXISTS cases (
 CREATE INDEX IF NOT EXISTS idx_cases_user_id ON cases(user_id);
 CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
 CREATE INDEX IF NOT EXISTS idx_cases_deadline ON cases(deadline) WHERE deadline IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cases_source_external_id
+  ON cases(user_id, source_external_id)
+  WHERE source_external_id IS NOT NULL;
 
 -- ── Case Events (audit log) ──
 CREATE TABLE IF NOT EXISTS events (

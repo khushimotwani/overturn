@@ -5,7 +5,13 @@ import { z } from "zod";
 import { createLogger } from "../../shared/logger";
 import { sql, healthCheck as dbHealth } from "../../shared/db";
 import { redis } from "../../shared/redis";
-import { handleManualIngest } from "../watcher/handler";
+import {
+  handleGmailAuthUrl,
+  handleGmailCallback,
+  handleGmailCheck,
+  handleKnotCheck,
+  handleManualIngest,
+} from "../watcher/handler";
 import { handleClassification } from "../classifier/handler";
 import { handleResearch } from "../researcher/handler";
 import { handleDraft } from "../drafter/handler";
@@ -110,6 +116,51 @@ app.post("/api/ingest", async (c) => {
   });
 
   return c.json(result);
+});
+
+// ── Gmail OAuth ──
+app.get("/api/auth/gmail/url", (c) => {
+  const userId = c.req.query("userId");
+  if (!userId) return c.json({ error: "userId query param required" }, 400);
+  return c.json(handleGmailAuthUrl(userId));
+});
+
+app.get("/api/auth/gmail/callback", async (c) => {
+  const code = c.req.query("code");
+  const userId = c.req.query("state");
+  if (!code || !userId) {
+    return c.json({ error: "code and state query params required" }, 400);
+  }
+  try {
+    const result = await handleGmailCallback({ userId, code });
+    return c.json(result);
+  } catch (err) {
+    log.error("Gmail OAuth callback failed", { error: String(err) });
+    return c.json({ error: String(err) }, 500);
+  }
+});
+
+// ── Watchers ──
+app.post("/api/watchers/gmail/poll", async (c) => {
+  const userId = c.req.query("userId") ?? undefined;
+  try {
+    const results = await handleGmailCheck(userId);
+    return c.json({ processed: results.length, results });
+  } catch (err) {
+    log.error("Gmail poll failed", { error: String(err) });
+    return c.json({ error: String(err) }, 500);
+  }
+});
+
+app.post("/api/watchers/knot/poll", async (c) => {
+  const userId = c.req.query("userId") ?? undefined;
+  try {
+    const results = await handleKnotCheck(userId);
+    return c.json({ processed: results.length, results });
+  } catch (err) {
+    log.error("Knot poll failed", { error: String(err) });
+    return c.json({ error: String(err) }, 500);
+  }
 });
 
 // One-shot: classify → research → draft. Submission stays user-gated.

@@ -1,10 +1,20 @@
+import {
+  buildQueryFromClassification,
+  isDrugDenial,
+  searchTrials,
+} from "../../shared/clinical-trials";
 import { sql } from "../../shared/db";
 import { embedText, toPgVector } from "../../shared/embed";
 import { publishEvent } from "../../shared/events";
 import { complete } from "../../shared/llm";
 import { createLogger } from "../../shared/logger";
 import { researcherPrompt } from "../../shared/prompts/researcher";
-import type { Classification, Precedent, ResearchResult } from "../../shared/types";
+import type {
+  Classification,
+  ClinicalTrial,
+  Precedent,
+  ResearchResult,
+} from "../../shared/types";
 
 const log = createLogger("researcher");
 
@@ -28,9 +38,17 @@ export async function handleResearch(
   // Search precedent DB via pgvector similarity
   const precedents = await searchPrecedents(classification);
 
+  // For drug/prescription denials, pull supporting clinical trials from ClinicalTrials.gov.
+  const rawText = (caseRow.adverse_action_doc as string | null) ?? "";
+  const supportingTrials = await gatherSupportingTrials(classification, rawText);
+
   // Use LLM to synthesize legal arguments
   const llmResult = await complete({
-    prompt: researcherPrompt(classification, precedents.map((p) => p.reasoning)),
+    prompt: researcherPrompt(
+      classification,
+      precedents.map((p) => p.reasoning),
+      supportingTrials,
+    ),
     model: "k2-think-v2",
     temperature: 0.2,
   });
@@ -53,6 +71,7 @@ export async function handleResearch(
     relevantPolicyClauses,
     medicalPolicyBulletin,
     legalArguments,
+    supportingTrials: supportingTrials.length > 0 ? supportingTrials : undefined,
   };
 
   // Update case
@@ -68,6 +87,7 @@ export async function handleResearch(
     VALUES (${caseId}, 'researcher', 'case_researched', ${JSON.stringify({
       precedentCount: precedents.length,
       argumentCount: legalArguments.length,
+      trialCount: supportingTrials.length,
     })})
   `;
 
@@ -80,6 +100,7 @@ export async function handleResearch(
     caseId,
     precedents: precedents.length,
     arguments: legalArguments.length,
+    trials: supportingTrials.length,
   });
 
   return { caseId, research };
@@ -130,6 +151,51 @@ async function searchPrecedents(classification: Classification): Promise<Precede
   `;
 
   return fallback.map(rowToPrecedent);
+}
+
+async function gatherSupportingTrials(
+  classification: Classification,
+  rawText: string,
+): Promise<ClinicalTrial[]> {
+  if (
+    !isDrugDenial({
+      caseType: classification.caseType,
+      procedureCode: classification.procedureCode,
+      denialReason: classification.denialReason,
+    })
+  ) {
+    return [];
+  }
+
+  try {
+    const query = buildQueryFromClassification({
+      denialReason: classification.denialReason,
+      procedureCode: classification.procedureCode,
+      diagnosisCode: classification.diagnosisCode,
+      rawText,
+    });
+
+    if (!query.term && !query.condition && !query.intervention) return [];
+
+    const trials = await searchTrials({
+      condition: query.condition,
+      intervention: query.intervention,
+      term: query.term,
+      statusFilter: null,
+      pageSize: 5,
+    });
+
+    log.info("Clinical trials matched", {
+      count: trials.length,
+      term: query.term,
+      condition: query.condition,
+      intervention: query.intervention,
+    });
+    return trials;
+  } catch (err) {
+    log.warn("ClinicalTrials.gov search failed", { error: String(err) });
+    return [];
+  }
 }
 
 function rowToPrecedent(r: Record<string, unknown>): Precedent {
