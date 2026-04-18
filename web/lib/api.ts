@@ -125,6 +125,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ userId, rawText, source, sourceExternalId }),
     }),
+  ingestPdf: async (userId: string, file: File) => {
+    const fd = new FormData();
+    fd.append("userId", userId);
+    fd.append("file", file);
+    const res = await fetch(`${API}/api/ingest/pdf`, {
+      method: "POST",
+      body: fd,
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+    return (await res.json()) as {
+      caseId: string;
+      status: string;
+      chars: number;
+      filename: string;
+    };
+  },
   processCase: (id: string) =>
     json<{
       caseId: string;
