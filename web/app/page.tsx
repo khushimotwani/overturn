@@ -11,24 +11,15 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { TopNav } from "@/components/TopNav";
 import {
   api,
+  caseTitle,
   formatCurrency,
   isTerminal,
   type Case,
   type Stats,
 } from "@/lib/api";
 
+// TODO(auth): replace with session user before any non-demo deployment
 const USER_ID = "00000000-0000-0000-0000-000000000001";
-
-function caseTitle(c: Case): string {
-  const name = c.classification?.insurer;
-  if (name && name.toLowerCase() !== "unknown") return name;
-  const firstLine = (c.adverse_action_doc ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l.length > 4 && !/^dear\b/i.test(l));
-  if (firstLine) return firstLine.slice(0, 48);
-  return "Awaiting classification";
-}
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();

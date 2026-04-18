@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { serveStatic } from "hono/bun";
 import { z } from "zod";
 import { createLogger } from "../../shared/logger";
 import { sql, healthCheck as dbHealth } from "../../shared/db";
@@ -325,9 +324,8 @@ app.post("/api/cases/:id/escalate", async (c) => {
   }
 });
 
-// ── Static frontend (production build) ──
-app.use("/*", serveStatic({ root: "./frontend/dist" }));
-app.get("/*", serveStatic({ path: "./frontend/dist/index.html" }));
+// Web UI is served by the Next.js app in web/ (see docker/Dockerfile.web).
+// The gateway is API-only; non-/api routes fall through to Hono's 404.
 
 const PORT = 3010;
 
