@@ -100,33 +100,35 @@ async function submitViaLob(
   const contact = lookupInsurer(classification?.insurer ?? "");
   const fromName = (user?.email as string | undefined) ?? "Overturn on behalf of Patient";
 
+  const html = `<html><body><pre style="font-family: Georgia, serif; font-size: 11pt; white-space: pre-wrap; margin: 0.5in;">${escapeHtml(appealText)}</pre></body></html>`;
+
+  // Lob caps inline HTML in the JSON `file` field at 10000 chars. Appeals
+  // routinely exceed that, so upload HTML as a multipart file blob which has
+  // no size cap. Everything else stays in form fields.
+  const form = new FormData();
+  form.append("description", "Healthcare Appeal Letter");
+  form.append("to[name]", contact.mailName);
+  form.append("to[address_line1]", contact.address1);
+  if (contact.address2) form.append("to[address_line2]", contact.address2);
+  form.append("to[address_city]", contact.city);
+  form.append("to[address_state]", contact.state);
+  form.append("to[address_zip]", contact.zip);
+  form.append("from[name]", fromName);
+  form.append("from[address_line1]", "123 Main St");
+  form.append("from[address_city]", "Princeton");
+  form.append("from[address_state]", "NJ");
+  form.append("from[address_zip]", "08540");
+  form.append("color", "false");
+  form.append("extra_service", "certified");
+  form.append("use_type", "operational");
+  form.append("file", new Blob([html], { type: "text/html" }), "appeal.html");
+
   const response = await fetch("https://api.lob.com/v1/letters", {
     method: "POST",
     headers: {
       Authorization: `Basic ${btoa(`${config.LOB_API_KEY}:`)}`,
-      "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      description: "Healthcare Appeal Letter",
-      to: {
-        name: contact.mailName,
-        address_line1: contact.address1,
-        address_line2: contact.address2,
-        address_city: contact.city,
-        address_state: contact.state,
-        address_zip: contact.zip,
-      },
-      from: {
-        name: fromName,
-        address_line1: "123 Main St",
-        address_city: "Princeton",
-        address_state: "NJ",
-        address_zip: "08540",
-      },
-      file: `<html><body><pre style="font-family: Georgia, serif; font-size: 11pt; white-space: pre-wrap;">${escapeHtml(appealText)}</pre></body></html>`,
-      color: false,
-      extra_service: "certified",
-    }),
+    body: form,
   });
 
   if (!response.ok) {
