@@ -27,6 +27,28 @@ interface Props {
 export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draftText, setDraftText] = useState<string>("");
+
+  function openEditor() {
+    setDraftText(c.drafted_appeal_text ?? "");
+    setEditing(true);
+  }
+
+  async function saveDraft() {
+    setBusy("save");
+    setResult(null);
+    try {
+      await api.updateDraft(c.id, draftText);
+      setResult("Draft saved.");
+      setEditing(false);
+      onChange();
+    } catch (e) {
+      setResult(`Save failed: ${String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function doSubmit(method: "certified_mail" | "fax" | "portal") {
     setBusy("submit");
@@ -152,20 +174,61 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
           <section>
             <div className="flex items-center justify-between mb-2">
               <h4 className="font-semibold text-ink-800 text-sm">Drafted appeal</h4>
-              {c.drafted_appeal_url && (
+              <div className="flex items-center gap-3">
                 <a
-                  href={c.drafted_appeal_url}
+                  href={`/api/cases/${c.id}/appeal.html`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[11px] font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1"
+                  className="text-[11px] font-semibold text-brand-600 hover:text-brand-700"
                 >
-                  Open letter ↗
+                  Print ↗
                 </a>
-              )}
+                {!editing ? (
+                  <button
+                    type="button"
+                    onClick={openEditor}
+                    className="text-[11px] font-semibold text-ink-600 hover:text-ink-900"
+                  >
+                    Edit
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    className="text-[11px] font-semibold text-ink-500 hover:text-ink-900"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </div>
-            <pre className="bg-ink-900 text-ink-100 rounded-xl p-4 text-[11px] whitespace-pre-wrap max-h-64 overflow-y-auto thin-scroll font-serif leading-relaxed">
-              {c.drafted_appeal_text}
-            </pre>
+            {editing ? (
+              <div>
+                <textarea
+                  value={draftText}
+                  onChange={(e) => setDraftText(e.target.value)}
+                  rows={16}
+                  className="w-full bg-ink-900 text-ink-100 rounded-xl p-4 text-[11px] font-serif leading-relaxed thin-scroll focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+                <div className="flex items-center justify-between mt-2">
+                  <span className="text-[10px] text-ink-500">
+                    {draftText.length.toLocaleString()} chars
+                  </span>
+                  <button
+                    type="button"
+                    onClick={saveDraft}
+                    disabled={busy !== null || draftText.trim().length < 40}
+                    className="rounded-md bg-ink-900 text-white text-xs font-semibold px-3 py-1.5 hover:bg-brand-gradient disabled:opacity-50"
+                  >
+                    {busy === "save" ? "Saving…" : "Save draft"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <pre className="bg-ink-900 text-ink-100 rounded-xl p-4 text-[11px] whitespace-pre-wrap max-h-64 overflow-y-auto thin-scroll font-serif leading-relaxed">
+                {c.drafted_appeal_text}
+              </pre>
+            )}
           </section>
         )}
 

@@ -91,6 +91,13 @@ async function createCaseWithDedup(input: {
     candidate,
   });
 
+  try {
+    const { notifyCaseDetected } = await import("../../shared/email");
+    await notifyCaseDetected(input.userId, caseId, input.senderDomain ?? null);
+  } catch (err) {
+    log.warn("notifyCaseDetected failed", { error: String(err) });
+  }
+
   return { caseId, created: true };
 }
 

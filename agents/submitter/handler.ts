@@ -70,6 +70,18 @@ export async function handleSubmission(
     trackingNumber,
   });
 
+  try {
+    const { notifySubmitted } = await import("../../shared/email");
+    await notifySubmitted(
+      caseRow.user_id as string,
+      caseId,
+      submissionMethod,
+      trackingNumber,
+    );
+  } catch (err) {
+    log.warn("notifySubmitted failed", { error: String(err) });
+  }
+
   log.info("Submission complete", { caseId, method: submissionMethod, trackingNumber });
 
   return { caseId, trackingNumber, method: submissionMethod };

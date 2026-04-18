@@ -1,14 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useAuth } from "./AuthProvider";
 import { BrandMark } from "./BrandMark";
 
 const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "cases", label: "Cases" },
-  { key: "inbox", label: "Inbox" },
-  { key: "library", label: "Library" },
-  { key: "settings", label: "Settings" },
+  { key: "overview", label: "Overview", href: "/" },
+  { key: "settings", label: "Settings", href: "/settings" },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
@@ -19,22 +19,35 @@ interface Props {
   inboxCount?: number;
 }
 
-export function TopNav({ active = "overview", caseCount, inboxCount }: Props) {
+export function TopNav({ active = "overview", caseCount }: Props) {
+  const { user, logout } = useAuth();
+  const router = useRouter();
   const [hover, setHover] = useState<TabKey | null>(null);
+  const [menu, setMenu] = useState(false);
+
+  const initial = (user?.displayName?.trim()?.[0] ?? user?.email?.[0] ?? "U").toUpperCase();
+
+  async function handleLogout() {
+    await logout();
+    router.replace("/login");
+  }
 
   return (
     <header className="sticky top-0 z-30 border-b border-ink-100 bg-white/85 backdrop-blur">
       <div className="mx-auto max-w-7xl px-6 py-3 flex items-center gap-6">
-        <BrandMark size="md" />
+        <Link href="/">
+          <BrandMark size="md" />
+        </Link>
 
         <nav className="hidden md:flex items-center gap-1 ml-4">
           {TABS.map((t) => {
             const isActive = active === t.key;
             const isHover = hover === t.key;
-            const count = t.key === "cases" ? caseCount : t.key === "inbox" ? inboxCount : undefined;
+            const count = t.key === "overview" ? caseCount : undefined;
             return (
-              <button
+              <Link
                 key={t.key}
+                href={t.href}
                 onMouseEnter={() => setHover(t.key)}
                 onMouseLeave={() => setHover(null)}
                 className={[
@@ -56,7 +69,7 @@ export function TopNav({ active = "overview", caseCount, inboxCount }: Props) {
                     </span>
                   )}
                 </span>
-              </button>
+              </Link>
             );
           })}
         </nav>
@@ -66,14 +79,45 @@ export function TopNav({ active = "overview", caseCount, inboxCount }: Props) {
             <span className="h-1.5 w-1.5 rounded-full bg-moss-500 animate-breath" />
             Agents online
           </span>
-          <div className="flex items-center gap-2 pl-3 border-l border-ink-100">
-            <div className="h-7 w-7 rounded-full bg-brand-gradient text-white grid place-items-center text-[11px] font-semibold">
-              D
-            </div>
-            <div className="text-[11px] leading-tight">
-              <div className="font-semibold text-ink-800">Demo user</div>
-              <div className="text-ink-500">demo@overturn.ai</div>
-            </div>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenu((m) => !m)}
+              className="flex items-center gap-2 pl-3 border-l border-ink-100 hover:bg-ink-50 rounded-r-lg pr-2 py-1 transition"
+            >
+              <div className="h-7 w-7 rounded-full bg-brand-gradient text-white grid place-items-center text-[11px] font-semibold">
+                {initial}
+              </div>
+              <div className="text-[11px] leading-tight text-left">
+                <div className="font-semibold text-ink-800">
+                  {user?.displayName ?? "Account"}
+                </div>
+                <div className="text-ink-500 truncate max-w-[160px]">
+                  {user?.email ?? "—"}
+                </div>
+              </div>
+            </button>
+            {menu && (
+              <div
+                className="absolute right-0 top-full mt-2 w-48 rounded-lg border border-ink-100 bg-white shadow-pop py-1 z-40"
+                onMouseLeave={() => setMenu(false)}
+              >
+                <Link
+                  href="/settings"
+                  className="block px-3 py-2 text-sm text-ink-700 hover:bg-ink-50"
+                  onClick={() => setMenu(false)}
+                >
+                  Settings
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full text-left px-3 py-2 text-sm text-rose-600 hover:bg-rose-50"
+                >
+                  Sign out
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -88,12 +88,28 @@ export interface KnotTxPreview {
   flaggedReason: string;
 }
 
+export interface SessionUser {
+  id: string;
+  email: string;
+  displayName: string | null;
+  onboardingComplete: boolean;
+}
+
 const API = "";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, msg: string) {
+    super(msg);
+    this.status = status;
+  }
+}
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
     cache: "no-store",
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
@@ -101,40 +117,70 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`${res.status}: ${text}`);
+    throw new ApiError(res.status, text || `${res.status}`);
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
-  listCases: (userId: string) =>
-    json<{ cases: Case[] }>(`/api/cases?userId=${userId}`).then((r) => r.cases),
+  // ── Auth ──
+  me: () => json<{ user: SessionUser | null }>(`/api/auth/me`).then((r) => r.user),
+  register: (email: string, password: string, displayName?: string) =>
+    json<{ user: SessionUser }>(`/api/auth/register`, {
+      method: "POST",
+      body: JSON.stringify({ email, password, displayName }),
+    }).then((r) => r.user),
+  login: (email: string, password: string) =>
+    json<{ user: SessionUser }>(`/api/auth/login`, {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }).then((r) => r.user),
+  logout: () =>
+    json<{ ok: boolean }>(`/api/auth/logout`, { method: "POST" }),
+
+  // ── Cases ──
+  listCases: () => json<{ cases: Case[] }>(`/api/cases`).then((r) => r.cases),
   getCase: (id: string) =>
     json<{ case: Case; events: CaseEvent[] }>(`/api/cases/${id}`),
   listEvents: (id: string) =>
     json<{ events: CaseEvent[] }>(`/api/cases/${id}/events`).then((r) => r.events),
-  getStats: (userId: string) =>
-    json<{ stats: Stats }>(`/api/stats?userId=${userId}`).then((r) => r.stats),
+  getStats: () => json<{ stats: Stats }>(`/api/stats`).then((r) => r.stats),
   ingest: (
-    userId: string,
     rawText: string,
     source: "manual" | "gmail" | "usps" | "knot" = "manual",
     sourceExternalId?: string,
   ) =>
     json<{ caseId: string; status: string }>(`/api/ingest`, {
       method: "POST",
-      body: JSON.stringify({ userId, rawText, source, sourceExternalId }),
+      body: JSON.stringify({ rawText, source, sourceExternalId }),
     }),
-  ingestPdf: async (userId: string, file: File) => {
+  ingestPdf: async (file: File) => {
     const fd = new FormData();
-    fd.append("userId", userId);
     fd.append("file", file);
     const res = await fetch(`${API}/api/ingest/pdf`, {
       method: "POST",
       body: fd,
       cache: "no-store",
+      credentials: "include",
     });
-    if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+    if (!res.ok) throw new ApiError(res.status, await res.text());
+    return (await res.json()) as {
+      caseId: string;
+      status: string;
+      chars: number;
+      filename: string;
+    };
+  },
+  ingestUsps: async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`${API}/api/ingest/usps`, {
+      method: "POST",
+      body: fd,
+      cache: "no-store",
+      credentials: "include",
+    });
+    if (!res.ok) throw new ApiError(res.status, await res.text());
     return (await res.json()) as {
       caseId: string;
       status: string;
@@ -154,23 +200,63 @@ export const api = {
       `/api/cases/${id}/submit`,
       { method: "POST", body: JSON.stringify({ method }) },
     ),
+  updateDraft: (id: string, text: string) =>
+    json<{ ok: boolean }>(`/api/cases/${id}/draft`, {
+      method: "PUT",
+      body: JSON.stringify({ text }),
+    }),
   escalateCase: (id: string) =>
     json<{ caseId: string; newTier: string }>(`/api/cases/${id}/escalate`, {
       method: "POST",
     }),
-  knotPreview: (userId: string) =>
-    json<{ transactions: KnotTxPreview[] }>(
-      `/api/demo/knot/preview?userId=${userId}`,
-    ).then((r) => r.transactions),
-  pollGmail: (userId: string) =>
-    json<{ processed: number }>(`/api/watchers/gmail/poll?userId=${userId}`, {
+  knotPreview: () =>
+    json<{ transactions: KnotTxPreview[] }>(`/api/demo/knot/preview`).then(
+      (r) => r.transactions,
+    ),
+  pollGmail: () =>
+    json<{ processed: number }>(`/api/watchers/gmail/poll`, { method: "POST" }),
+  pollKnot: () =>
+    json<{ processed: number }>(`/api/watchers/knot/poll`, { method: "POST" }),
+
+  // ── Onboarding ──
+  completeOnboarding: (data: {
+    policyText?: string;
+    policyFileName?: string;
+    connectedGmail?: boolean;
+  }) =>
+    json<{ ok: boolean }>(`/api/onboarding/complete`, {
       method: "POST",
+      body: JSON.stringify(data),
     }),
-  pollKnot: (userId: string) =>
-    json<{ processed: number }>(`/api/watchers/knot/poll?userId=${userId}`, {
-      method: "POST",
-    }),
+
+  // ── Settings ──
+  getSettings: () =>
+    json<{ settings: UserSettings }>(`/api/settings`).then((r) => r.settings),
+  updateSettings: (data: {
+    displayName?: string;
+    notificationPrefs?: { email: boolean; approvals: boolean; escalations: boolean };
+    policyText?: string;
+  }) =>
+    json<{ settings: UserSettings }>(`/api/settings`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }).then((r) => r.settings),
 };
+
+export interface UserSettings {
+  email: string;
+  displayName: string | null;
+  onboardingComplete: boolean;
+  notificationPrefs: {
+    email: boolean;
+    approvals: boolean;
+    escalations: boolean;
+  };
+  policyDocExcerpt: string | null;
+  hasGmail: boolean;
+  hasKnot: boolean;
+  lastLoginAt: string | null;
+}
 
 export function caseTypeLabel(type: string): string {
   return (

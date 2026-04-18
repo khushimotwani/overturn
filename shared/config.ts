@@ -34,6 +34,17 @@ const ConfigSchema = z.object({
   // OpenClaw (local gateway)
   OPENCLAW_GATEWAY_URL: z.string().default("ws://127.0.0.1:18789"),
 
+  // Resend (transactional email)
+  RESEND_API_KEY: z.string().optional(),
+  RESEND_FROM: z.string().default("Overturn <notifications@overturn.local>"),
+
+  // Auth
+  AUTH_SECRET: z
+    .string()
+    .min(32, "AUTH_SECRET must be ≥32 chars — run `openssl rand -hex 32`")
+    .default("dev-only-not-for-prod-dev-only-not-for-prod-0000000000000000"),
+  AUTH_COOKIE_NAME: z.string().default("overturn_session"),
+
   // App
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),

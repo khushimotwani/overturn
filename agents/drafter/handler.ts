@@ -72,6 +72,15 @@ export async function handleDraft(
     appealUrl,
   });
 
+  try {
+    const { notifyDraftReady } = await import("../../shared/email");
+    const insurer =
+      (caseRow.classification as { insurer?: string } | null)?.insurer ?? null;
+    await notifyDraftReady(caseRow.user_id as string, caseId, insurer);
+  } catch (err) {
+    log.warn("notifyDraftReady failed", { error: String(err) });
+  }
+
   log.info("Draft complete", { caseId, length: appealText.length });
 
   return { caseId, appealText };

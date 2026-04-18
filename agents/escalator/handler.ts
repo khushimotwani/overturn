@@ -97,5 +97,15 @@ async function escalateCase(
 
   await publishEvent("case.escalated", { caseId, tier: newTier, reason });
 
+  try {
+    const [row] = await sql`SELECT user_id FROM cases WHERE id = ${caseId}`;
+    if (row) {
+      const { notifyEscalated } = await import("../../shared/email");
+      await notifyEscalated(row.user_id as string, caseId, newTier);
+    }
+  } catch (err) {
+    log.warn("notifyEscalated failed", { error: String(err) });
+  }
+
   log.info("Case escalated", { caseId, newTier, reason });
 }
