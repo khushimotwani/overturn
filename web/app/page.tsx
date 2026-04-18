@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentSwarm } from "@/components/AgentSwarm";
 import { CaseDetail } from "@/components/CaseDetail";
 import { CaseTypeBadge } from "@/components/CaseTypeBadge";
@@ -15,6 +15,7 @@ import {
   formatCurrency,
   isTerminal,
   type Case,
+  type CaseEvent,
   type Stats,
 } from "@/lib/api";
 
@@ -41,14 +42,21 @@ export default function Page() {
     "active",
   );
 
+  const [events, setEvents] = useState<CaseEvent[]>([]);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selected;
+
   const refresh = useCallback(async () => {
     try {
-      const [c, s] = await Promise.all([
+      const sel = selectedRef.current;
+      const [c, s, ev] = await Promise.all([
         api.listCases(USER_ID),
         api.getStats(USER_ID),
+        sel ? api.listEvents(sel).catch(() => [] as CaseEvent[]) : Promise.resolve([] as CaseEvent[]),
       ]);
       setCases(c);
       setStats(s);
+      if (sel && sel === selectedRef.current) setEvents(ev);
     } catch {
       // Pipeline / API may be warming up — leave prior state.
     } finally {
@@ -61,6 +69,14 @@ export default function Page() {
     const t = setInterval(refresh, 4000);
     return () => clearInterval(t);
   }, [refresh]);
+
+  useEffect(() => {
+    if (!selected) {
+      setEvents([]);
+      return;
+    }
+    refresh();
+  }, [selected, refresh]);
 
   const selectedCase = useMemo(
     () => cases.find((c) => c.id === selected) ?? null,
@@ -185,6 +201,7 @@ export default function Page() {
             {selectedCase ? (
               <CaseDetail
                 caseData={selectedCase}
+                events={events}
                 onClose={() => setSelected(null)}
                 onChange={refresh}
               />

@@ -30,6 +30,11 @@ export async function handleResearch(
     throw new Error(`Case ${caseId} not found`);
   }
 
+  if (caseRow.research) {
+    log.info("Research already exists, skipping", { caseId, status: caseRow.status });
+    return { caseId, research: caseRow.research as ResearchResult };
+  }
+
   const classification = caseRow.classification as Classification;
   if (!classification) {
     throw new Error(`Case ${caseId} has no classification — run classifier first`);
@@ -52,8 +57,8 @@ export async function handleResearch(
   const matchedBulletins = findBulletins({
     insurer: classification.insurer,
     denialReason: classification.denialReason,
-    procedureCode: classification.procedureCode,
-    diagnosisCode: classification.diagnosisCode,
+    procedureCode: classification.procedureCode ?? undefined,
+    diagnosisCode: classification.diagnosisCode ?? undefined,
     rawText,
   });
   const bulletinClauses = bulletinsAsPolicyClauses(matchedBulletins);
@@ -98,7 +103,7 @@ export async function handleResearch(
   await sql`
     UPDATE cases SET
       status = 'researched',
-      research = ${JSON.stringify(research)}
+      research = ${sql.json(research)}
     WHERE id = ${caseId}
   `;
 
@@ -181,7 +186,7 @@ async function gatherSupportingTrials(
   if (
     !isDrugDenial({
       caseType: classification.caseType,
-      procedureCode: classification.procedureCode,
+      procedureCode: classification.procedureCode ?? undefined,
       denialReason: classification.denialReason,
     })
   ) {
@@ -191,8 +196,8 @@ async function gatherSupportingTrials(
   try {
     const query = buildQueryFromClassification({
       denialReason: classification.denialReason,
-      procedureCode: classification.procedureCode,
-      diagnosisCode: classification.diagnosisCode,
+      procedureCode: classification.procedureCode ?? undefined,
+      diagnosisCode: classification.diagnosisCode ?? undefined,
       rawText,
     });
 

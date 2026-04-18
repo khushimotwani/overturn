@@ -15,6 +15,11 @@ export async function handleDraft(
     throw new Error(`Case ${caseId} not found`);
   }
 
+  if (caseRow.drafted_appeal_text) {
+    log.info("Draft already exists, skipping", { caseId, status: caseRow.status });
+    return { caseId, appealText: caseRow.drafted_appeal_text as string };
+  }
+
   const classification = caseRow.classification as Classification;
   const research = caseRow.research as ResearchResult;
 

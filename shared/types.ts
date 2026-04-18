@@ -77,11 +77,11 @@ export const ClassificationSchema = z.object({
   caseType: CaseType,
   legalFramework: LegalFramework,
   insurer: z.string(),
-  diagnosisCode: z.string().optional(),
-  procedureCode: z.string().optional(),
+  diagnosisCode: z.string().nullish(),
+  procedureCode: z.string().nullish(),
   denialReason: z.string(),
-  claimAmount: z.number().optional(),
-  deadlineDate: z.string(), // ISO date
+  claimAmount: z.number().nullish(),
+  deadlineDate: z.string().nullish(), // ISO date
   confidence: z.number().min(0).max(1),
   reasoning: z.string(),
 });
@@ -116,7 +116,7 @@ export type ClinicalTrial = z.infer<typeof ClinicalTrialSchema>;
 export const ResearchResultSchema = z.object({
   precedents: z.array(PrecedentSchema),
   relevantPolicyClauses: z.array(z.string()),
-  medicalPolicyBulletin: z.string().optional(),
+  medicalPolicyBulletin: z.string().nullish(),
   legalArguments: z.array(z.string()),
   supportingTrials: z.array(ClinicalTrialSchema).optional(),
 });

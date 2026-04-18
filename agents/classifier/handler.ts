@@ -16,6 +16,11 @@ export async function handleClassification(
     throw new Error(`Case ${caseId} not found — ensure watcher created it before classifying`);
   }
 
+  if (caseRow.classification) {
+    log.info("Classification already exists, skipping", { caseId, status: caseRow.status });
+    return { caseId, classification: caseRow.classification };
+  }
+
   const denialText = caseRow.adverse_action_doc as string;
 
   log.info("Classifying denial", { caseId, textLength: denialText.length });
@@ -35,8 +40,8 @@ export async function handleClassification(
     UPDATE cases SET
       type = ${classification.caseType},
       status = 'classified',
-      classification = ${JSON.stringify(classification)},
-      deadline = ${classification.deadlineDate}
+      classification = ${sql.json(classification)},
+      deadline = ${classification.deadlineDate ?? null}
     WHERE id = ${caseId}
   `;
 

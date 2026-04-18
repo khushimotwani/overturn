@@ -110,8 +110,39 @@ export function IngestPanel({ userId, onIngested }: Props) {
     setDragOver(false);
     const file = e.dataTransfer.files[0];
     if (!file) return;
-    if (file.type && !file.type.startsWith("text/") && !file.name.endsWith(".txt")) {
-      setMessage(`Only plain-text files supported — got ${file.type || file.name}.`);
+    await handleFile(file);
+  }
+
+  async function handleFile(file: File) {
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const isText =
+      (file.type && file.type.startsWith("text/")) ||
+      file.name.toLowerCase().endsWith(".txt");
+
+    if (isPdf) {
+      setBusy(true);
+      setMessage(`Extracting ${file.name}…`);
+      try {
+        const r = await api.ingestPdf(userId, file);
+        setMessage(`Ingested ${r.caseId.slice(0, 8)} from ${r.filename} (${r.chars.toLocaleString()} chars). Running pipeline…`);
+        try {
+          await api.processCase(r.caseId);
+          setMessage(`Pipeline complete for ${r.caseId.slice(0, 8)}.`);
+        } catch (e) {
+          setMessage(`Ingested ${r.caseId.slice(0, 8)}. Pipeline halted: ${String(e)}`);
+        }
+        onIngested();
+      } catch (e) {
+        setMessage(`PDF upload failed: ${String(e)}`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    if (!isText) {
+      setMessage(`Unsupported file — drop a .txt or .pdf. Got ${file.type || file.name}.`);
       return;
     }
     const contents = await file.text();
@@ -142,7 +173,7 @@ export function IngestPanel({ userId, onIngested }: Props) {
             <span className="chip bg-ink-100 text-ink-600">paste · drop · email</span>
           </div>
           <p className="text-xs text-ink-500">
-            Pick a sample or drop a <span className="kbd">.txt</span> — our watcher hands it to the agent swarm.
+            Pick a sample, or drop a <span className="kbd">.txt</span> / <span className="kbd">.pdf</span> — our watcher hands it to the agent swarm.
           </p>
         </div>
         <div className="flex gap-1 flex-wrap justify-end">

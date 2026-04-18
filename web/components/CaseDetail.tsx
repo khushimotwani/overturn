@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   api,
   caseTypeLabel,
@@ -19,32 +19,14 @@ import { StatusBadge } from "./StatusBadge";
 
 interface Props {
   caseData: Case;
+  events: CaseEvent[];
   onClose: () => void;
   onChange: () => void;
 }
 
-export function CaseDetail({ caseData: c, onClose, onChange }: Props) {
+export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
-  const [events, setEvents] = useState<CaseEvent[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const ev = await api.listEvents(c.id);
-        if (!cancelled) setEvents(ev);
-      } catch {
-        // Events are a nice-to-have; swallow errors quietly.
-      }
-    }
-    load();
-    const interval = setInterval(load, 3000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [c.id]);
 
   async function doSubmit(method: "certified_mail" | "fax" | "portal") {
     setBusy("submit");

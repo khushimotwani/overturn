@@ -182,6 +182,47 @@ app.post("/api/ingest", async (c) => {
   return c.json(result);
 });
 
+// PDF upload: multipart form with `file` (application/pdf) + `userId`. Extracts
+// text server-side and hands the plain text to the same watcher ingest path.
+app.post("/api/ingest/pdf", async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  if (!form) return c.json({ error: "multipart form required" }, 400);
+  const file = form.get("file");
+  const userId = String(form.get("userId") ?? "");
+  if (!userId) return c.json({ error: "userId field required" }, 400);
+  if (!(file instanceof File)) return c.json({ error: "file field required" }, 400);
+
+  const buf = Buffer.from(await file.arrayBuffer());
+  let text = "";
+  try {
+    const { PDFParse } = await import("pdf-parse");
+    const parser = new PDFParse({ data: buf });
+    const out = await parser.getText();
+    text = (out.text || "")
+      .replace(/^-- \d+ of \d+ --$/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  } catch (err) {
+    log.error("PDF parse failed", { error: String(err), name: file.name });
+    return c.json({ error: `PDF parse failed: ${String(err)}` }, 400);
+  }
+
+  if (text.length < 20) {
+    return c.json(
+      { error: "PDF yielded <20 chars of text — likely scanned image, needs OCR" },
+      400,
+    );
+  }
+
+  const result = await handleManualIngest({
+    userId,
+    rawText: text,
+    source: "gmail",
+    sourceExternalId: `pdf:${file.name}:${buf.length}`,
+  });
+  return c.json({ ...result, chars: text.length, filename: file.name });
+});
+
 // ── Gmail OAuth ──
 app.get("/api/auth/gmail/url", (c) => {
   const userId = c.req.query("userId");
@@ -333,5 +374,6 @@ log.info(`API gateway starting on port ${PORT}`);
 
 export default {
   port: PORT,
+  idleTimeout: 120,
   fetch: app.fetch,
 };
