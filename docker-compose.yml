@@ -161,12 +161,15 @@ services:
       redis:
         condition: service_healthy
 
-  frontend:
+  web:
     build:
       context: .
-      dockerfile: docker/Dockerfile.frontend
+      dockerfile: docker/Dockerfile.web
     ports:
       - "3000:3000"
+    environment:
+      GATEWAY_URL: http://gateway:3010
+      NODE_ENV: production
     depends_on:
       - gateway
 

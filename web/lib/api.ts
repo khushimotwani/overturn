@@ -46,14 +46,16 @@ export interface ClinicalTrial {
   url: string;
 }
 
+export interface Precedent {
+  caseNumber: string;
+  state: string;
+  insurer: string;
+  outcome: string;
+  reasoning: string;
+}
+
 export interface Research {
-  precedents: Array<{
-    caseNumber: string;
-    state: string;
-    insurer: string;
-    outcome: string;
-    reasoning: string;
-  }>;
+  precedents: Precedent[];
   relevantPolicyClauses: string[];
   medicalPolicyBulletin?: string;
   legalArguments: string[];
@@ -91,6 +93,7 @@ const API = "";
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
+    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
@@ -106,16 +109,12 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   listCases: (userId: string) =>
     json<{ cases: Case[] }>(`/api/cases?userId=${userId}`).then((r) => r.cases),
-
   getCase: (id: string) =>
     json<{ case: Case; events: CaseEvent[] }>(`/api/cases/${id}`),
-
   listEvents: (id: string) =>
     json<{ events: CaseEvent[] }>(`/api/cases/${id}/events`).then((r) => r.events),
-
   getStats: (userId: string) =>
     json<{ stats: Stats }>(`/api/stats?userId=${userId}`).then((r) => r.stats),
-
   ingest: (
     userId: string,
     rawText: string,
@@ -126,7 +125,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ userId, rawText, source, sourceExternalId }),
     }),
-
   processCase: (id: string) =>
     json<{
       caseId: string;
@@ -134,28 +132,23 @@ export const api = {
       precedentCount: number;
       draftedAppealPreview: string;
     }>(`/api/cases/${id}/process`, { method: "POST" }),
-
   submitCase: (id: string, method = "certified_mail") =>
     json<{ caseId: string; trackingNumber: string | null; method: string }>(
       `/api/cases/${id}/submit`,
       { method: "POST", body: JSON.stringify({ method }) },
     ),
-
   escalateCase: (id: string) =>
     json<{ caseId: string; newTier: string }>(`/api/cases/${id}/escalate`, {
       method: "POST",
     }),
-
   knotPreview: (userId: string) =>
     json<{ transactions: KnotTxPreview[] }>(
       `/api/demo/knot/preview?userId=${userId}`,
     ).then((r) => r.transactions),
-
   pollGmail: (userId: string) =>
     json<{ processed: number }>(`/api/watchers/gmail/poll?userId=${userId}`, {
       method: "POST",
     }),
-
   pollKnot: (userId: string) =>
     json<{ processed: number }>(`/api/watchers/knot/poll?userId=${userId}`, {
       method: "POST",
@@ -175,11 +168,24 @@ export function caseTypeLabel(type: string): string {
   );
 }
 
+export function caseTypeShort(type: string): string {
+  return (
+    {
+      claim_denial: "CD",
+      prior_auth_rejection: "PA",
+      surprise_bill: "SB",
+      billing_error: "BE",
+      collection: "DC",
+      prescription_denial: "Rx",
+    }[type] ?? "?"
+  );
+}
+
 export function statusLabel(status: string): string {
   return status.replace(/_/g, " ");
 }
 
-const PIPELINE_ORDER = [
+export const PIPELINE_ORDER = [
   "detected",
   "classified",
   "researching",
@@ -203,4 +209,13 @@ export function isTerminal(status: string): boolean {
     status === "resolved_partial" ||
     status === "cancelled"
   );
+}
+
+export function formatCurrency(n: number | null | undefined, fraction = 0): string {
+  if (n == null) return "—";
+  return Number(n).toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: fraction,
+  });
 }

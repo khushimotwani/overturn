@@ -1,0 +1,266 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AgentSwarm } from "@/components/AgentSwarm";
+import { CaseDetail } from "@/components/CaseDetail";
+import { CaseTypeBadge } from "@/components/CaseTypeBadge";
+import { Hero } from "@/components/Hero";
+import { IngestPanel } from "@/components/IngestPanel";
+import { KnotPanel } from "@/components/KnotPanel";
+import { StatusBadge } from "@/components/StatusBadge";
+import { TopNav } from "@/components/TopNav";
+import {
+  api,
+  formatCurrency,
+  isTerminal,
+  type Case,
+  type Stats,
+} from "@/lib/api";
+
+const USER_ID = "00000000-0000-0000-0000-000000000001";
+
+function caseTitle(c: Case): string {
+  const name = c.classification?.insurer;
+  if (name && name.toLowerCase() !== "unknown") return name;
+  const firstLine = (c.adverse_action_doc ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.length > 4 && !/^dear\b/i.test(l));
+  if (firstLine) return firstLine.slice(0, 48);
+  return "Awaiting classification";
+}
+
+function timeAgo(iso: string): string {
+  const ms = Date.now() - new Date(iso).getTime();
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s ago`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.round(h / 24)}d ago`;
+}
+
+export default function Page() {
+  const [cases, setCases] = useState<Case[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<"active" | "all" | "won" | "lost">(
+    "active",
+  );
+
+  const refresh = useCallback(async () => {
+    try {
+      const [c, s] = await Promise.all([
+        api.listCases(USER_ID),
+        api.getStats(USER_ID),
+      ]);
+      setCases(c);
+      setStats(s);
+    } catch {
+      // Pipeline / API may be warming up — leave prior state.
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, 4000);
+    return () => clearInterval(t);
+  }, [refresh]);
+
+  const selectedCase = useMemo(
+    () => cases.find((c) => c.id === selected) ?? null,
+    [cases, selected],
+  );
+
+  const filtered = useMemo(() => {
+    if (filter === "all") return cases;
+    if (filter === "active") return cases.filter((c) => !isTerminal(c.status));
+    if (filter === "won")
+      return cases.filter(
+        (c) => c.status === "resolved_won" || c.status === "resolved_partial",
+      );
+    return cases.filter((c) => c.status === "resolved_lost");
+  }, [cases, filter]);
+
+  const activeCount = cases.filter((c) => !isTerminal(c.status)).length;
+
+  return (
+    <div className="min-h-screen bg-paper-grid">
+      <TopNav active="overview" caseCount={cases.length} />
+
+      <main className="mx-auto max-w-7xl px-6 py-6 space-y-6">
+        <Hero stats={stats} loading={loading} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 space-y-5">
+            <IngestPanel userId={USER_ID} onIngested={refresh} />
+            <KnotPanel userId={USER_ID} onIngested={refresh} />
+
+            <section className="card overflow-hidden">
+              <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-semibold text-ink-900">
+                    Cases
+                  </h2>
+                  <span className="chip bg-ink-100 text-ink-600">
+                    {filtered.length}
+                  </span>
+                  {activeCount > 0 && (
+                    <span className="chip bg-brand-50 text-brand-700 ring-1 ring-brand-100">
+                      <span className="h-1.5 w-1.5 rounded-full bg-brand-500 animate-breath" />
+                      {activeCount} in flight
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1 text-[11px]">
+                  {(["active", "all", "won", "lost"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setFilter(f)}
+                      className={[
+                        "px-2.5 py-1 rounded-md font-medium capitalize transition-colors",
+                        filter === f
+                          ? "bg-ink-900 text-white"
+                          : "text-ink-500 hover:text-ink-800 hover:bg-ink-50",
+                      ].join(" ")}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </header>
+
+              {filtered.length === 0 ? (
+                <EmptyCases loading={loading} />
+              ) : (
+                <ul className="divide-y divide-ink-100">
+                  {filtered.map((c) => {
+                    const active = c.id === selected;
+                    const claim = formatCurrency(
+                      c.classification?.claimAmount,
+                    );
+                    return (
+                      <li
+                        key={c.id}
+                        className={[
+                          "group px-5 py-3 cursor-pointer transition-colors",
+                          active
+                            ? "bg-brand-50/60"
+                            : "hover:bg-ink-50/70",
+                        ].join(" ")}
+                        onClick={() => setSelected(c.id)}
+                      >
+                        <div className="flex items-center gap-3">
+                          <CaseTypeBadge type={c.type} variant="icon" />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-0.5">
+                              <span className="text-sm font-semibold text-ink-900 truncate">
+                                {caseTitle(c)}
+                              </span>
+                              <StatusBadge status={c.status} />
+                            </div>
+                            <div className="text-[11px] text-ink-500 flex items-center gap-2 truncate">
+                              <span className="mono">{c.id.slice(0, 8)}</span>
+                              <span>·</span>
+                              <span>{timeAgo(c.updated_at)}</span>
+                              {claim !== "—" && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-semibold text-ink-700">
+                                    {claim}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <div className="w-48 shrink-0 hidden md:block">
+                            <AgentSwarm status={c.status} compact />
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <div className="lg:col-span-1">
+            {selectedCase ? (
+              <CaseDetail
+                caseData={selectedCase}
+                onClose={() => setSelected(null)}
+                onChange={refresh}
+              />
+            ) : (
+              <DetailPlaceholder />
+            )}
+          </div>
+        </div>
+
+        <footer className="pt-4 pb-10 text-center text-[11px] text-ink-400">
+          <span className="mono">overturn</span> · autonomous denial
+          litigator · built for HackPrinceton
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+function EmptyCases({ loading }: { loading: boolean }) {
+  return (
+    <div className="px-5 py-10 text-center">
+      <div className="mx-auto h-14 w-14 rounded-2xl bg-brand-50 text-brand-600 grid place-items-center mb-3 ring-1 ring-brand-100">
+        <span className="text-xl">◈</span>
+      </div>
+      <div className="text-sm font-semibold text-ink-800 mb-1">
+        {loading ? "Loading cases…" : "No cases yet"}
+      </div>
+      <div className="text-xs text-ink-500 max-w-sm mx-auto">
+        Paste a denial above or let the Knot watcher flag a suspicious card
+        charge — the swarm kicks off the moment a case is detected.
+      </div>
+    </div>
+  );
+}
+
+function DetailPlaceholder() {
+  return (
+    <aside className="card p-6 sticky top-[84px]">
+      <div className="h-10 w-10 rounded-xl bg-ink-gradient text-white grid place-items-center mb-3">
+        <span className="text-sm">✦</span>
+      </div>
+      <div className="text-sm font-semibold text-ink-900 mb-1">
+        Select a case
+      </div>
+      <div className="text-xs text-ink-500 leading-relaxed">
+        Classification, precedents, clinical trials, the drafted appeal, and
+        submission controls all live here. Click any row on the left to open
+        its full brief.
+      </div>
+      <div className="mt-4 grid grid-cols-3 gap-2 text-[10px]">
+        {[
+          { k: "Classify", c: "bg-brand-500" },
+          { k: "Research", c: "bg-plum-500" },
+          { k: "Draft", c: "bg-ember-500" },
+          { k: "Submit", c: "bg-moss-500" },
+          { k: "Track", c: "bg-ink-500" },
+          { k: "Escalate", c: "bg-rose-500" },
+        ].map((s) => (
+          <div
+            key={s.k}
+            className="rounded-lg bg-ink-50 px-2 py-1.5 flex items-center gap-1.5"
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${s.c}`} />
+            <span className="text-ink-600 font-medium">{s.k}</span>
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}
