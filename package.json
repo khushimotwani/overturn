@@ -1,0 +1,51 @@
+{
+  "name": "overturn",
+  "version": "0.1.0",
+  "description": "Autonomous agent swarm that fights adverse healthcare actions",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch agents/gateway/index.ts",
+    "dev:watcher": "bun run --watch agents/watcher/index.ts",
+    "dev:classifier": "bun run --watch agents/classifier/index.ts",
+    "dev:researcher": "bun run --watch agents/researcher/index.ts",
+    "dev:drafter": "bun run --watch agents/drafter/index.ts",
+    "dev:submitter": "bun run --watch agents/submitter/index.ts",
+    "dev:escalator": "bun run --watch agents/escalator/index.ts",
+    "dev:all": "bun run scripts/dev-all.ts",
+    "test": "bun test",
+    "test:watch": "bun test --watch",
+    "db:migrate": "bun run scripts/migrate.ts",
+    "db:seed": "bun run scripts/seed.ts",
+    "db:reset": "bun run scripts/db-reset.ts",
+    "demo:reset": "bun run scripts/demo-reset.ts",
+    "seed:precedents": "bun run scripts/seed-precedents.ts",
+    "lint": "bunx biome check .",
+    "lint:fix": "bunx biome check --write .",
+    "format": "bunx biome format --write .",
+    "typecheck": "bunx tsc --noEmit",
+    "docker:build": "docker compose build",
+    "docker:up": "docker compose up -d postgres redis",
+    "docker:up:all": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "setup": "bash scripts/setup.sh",
+    "backup": "bash scripts/backup.sh",
+    "restore": "bash scripts/restore.sh",
+    "teardown": "bash scripts/teardown.sh"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "@xenova/transformers": "^2.17.2",
+    "googleapis": "^171.4.0",
+    "hono": "^4.7.0",
+    "ioredis": "^5.6.0",
+    "pdf-parse": "^2.4.5",
+    "postgres": "^3.4.0",
+    "sharp": "0.32.6",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.0",
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.7.0"
+  }
+}

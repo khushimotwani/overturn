@@ -1,0 +1,10 @@
+{
+  "case_number": "CA-IMR-2023-1109",
+  "state": "CA",
+  "insurer": "UnitedHealthcare",
+  "denial_reason": "Out-of-network provider — balance billing asserted",
+  "outcome": "overturned",
+  "reasoning": "The Independent Review Organization REVERSES UnitedHealthcare's denial and finds the requested emergency appendectomy at out-of-network hospital is medically necessary and covered under Patient A.'s benefit plan.\n\nThis claim involves emergency services at an out-of-network facility. Under the No Surprises Act (42 U.S.C. §300gg-131) and implementing regulations, balance billing and enhanced cost-sharing for emergency care are prohibited. UnitedHealthcare must process the claim at the in-network cost-sharing amount using the qualifying payment amount methodology. Patient liability is limited accordingly.\n\nThe insurer's final adverse determination was dated within the statutory 120-day appeal window and is properly before this body.",
+  "full_text": "California External Review — Case CA-IMR-2023-1109\n\nInsurer: UnitedHealthcare\nProcedure: emergency appendectomy at out-of-network hospital\nDiagnosis: acute appendicitis with perforation\nPolicy cited: UHC Emergency Services Policy 2024E001\n\nThe Independent Review Organization REVERSES UnitedHealthcare's denial and finds the requested emergency appendectomy at out-of-network hospital is medically necessary and covered under Patient A.'s benefit plan.\n\nThis claim involves emergency services at an out-of-network facility. Under the No Surprises Act (42 U.S.C. §300gg-131) and implementing regulations, balance billing and enhanced cost-sharing for emergency care are prohibited. UnitedHealthcare must process the claim at the in-network cost-sharing amount using the qualifying payment amount methodology. Patient liability is limited accordingly.\n\nThe insurer's final adverse determination was dated within the statutory 120-day appeal window and is properly before this body.",
+  "source": "https://www.dmhc.ca.gov/FileaComplaint/IndependentMedicalReview.aspx"
+}

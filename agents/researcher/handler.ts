@@ -1,0 +1,147 @@
+import { sql } from "../../shared/db";
+import { embedText, toPgVector } from "../../shared/embed";
+import { publishEvent } from "../../shared/events";
+import { complete } from "../../shared/llm";
+import { createLogger } from "../../shared/logger";
+import { researcherPrompt } from "../../shared/prompts/researcher";
+import type { Classification, Precedent, ResearchResult } from "../../shared/types";
+
+const log = createLogger("researcher");
+
+export async function handleResearch(
+  caseId: string,
+): Promise<{ caseId: string; research: ResearchResult }> {
+  const [caseRow] = await sql`SELECT * FROM cases WHERE id = ${caseId}`;
+  if (!caseRow) {
+    throw new Error(`Case ${caseId} not found`);
+  }
+
+  const classification = caseRow.classification as Classification;
+  if (!classification) {
+    throw new Error(`Case ${caseId} has no classification — run classifier first`);
+  }
+
+  log.info("Researching case", { caseId, insurer: classification.insurer });
+
+  await sql`UPDATE cases SET status = 'researching' WHERE id = ${caseId}`;
+
+  // Search precedent DB via pgvector similarity
+  const precedents = await searchPrecedents(classification);
+
+  // Use LLM to synthesize legal arguments
+  const llmResult = await complete({
+    prompt: researcherPrompt(classification, precedents.map((p) => p.reasoning)),
+    model: "k2-think-v2",
+    temperature: 0.2,
+  });
+
+  let legalArguments: string[] = [];
+  let relevantPolicyClauses: string[] = [];
+  let medicalPolicyBulletin: string | undefined;
+
+  try {
+    const parsed = JSON.parse(llmResult.rawText);
+    legalArguments = parsed.legalArguments ?? [];
+    relevantPolicyClauses = parsed.relevantPolicyClauses ?? [];
+    medicalPolicyBulletin = parsed.medicalPolicyBulletin ?? undefined;
+  } catch {
+    legalArguments = [llmResult.rawText];
+  }
+
+  const research: ResearchResult = {
+    precedents,
+    relevantPolicyClauses,
+    medicalPolicyBulletin,
+    legalArguments,
+  };
+
+  // Update case
+  await sql`
+    UPDATE cases SET
+      status = 'researched',
+      research = ${JSON.stringify(research)}
+    WHERE id = ${caseId}
+  `;
+
+  await sql`
+    INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${caseId}, 'researcher', 'case_researched', ${JSON.stringify({
+      precedentCount: precedents.length,
+      argumentCount: legalArguments.length,
+    })})
+  `;
+
+  await publishEvent("case.researched", {
+    caseId,
+    research,
+  });
+
+  log.info("Research complete", {
+    caseId,
+    precedents: precedents.length,
+    arguments: legalArguments.length,
+  });
+
+  return { caseId, research };
+}
+
+async function searchPrecedents(classification: Classification): Promise<Precedent[]> {
+  // Vector similarity via pgvector cosine distance. Falls back to ILIKE if embedding fails.
+  const query = `${classification.insurer} ${classification.denialReason}`;
+
+  try {
+    const vec = await embedText(query);
+    const pgvec = toPgVector(vec);
+
+    const results = await sql`
+      SELECT
+        id, case_number, state, insurer, denial_reason,
+        outcome, reasoning, full_text, source,
+        1 - (embedding <=> ${pgvec}::vector) AS similarity
+      FROM precedents
+      WHERE embedding IS NOT NULL AND outcome = 'overturned'
+      ORDER BY embedding <=> ${pgvec}::vector
+      LIMIT 5
+    `;
+
+    if (results.length > 0) {
+      log.info("Precedent vector search hit", {
+        count: results.length,
+        topSimilarity: results[0]?.similarity,
+      });
+      return results.map(rowToPrecedent);
+    }
+  } catch (err) {
+    log.warn("Embedding search failed, falling back to ILIKE", { error: String(err) });
+  }
+
+  const fallback = await sql`
+    SELECT
+      id, case_number, state, insurer, denial_reason,
+      outcome, reasoning, full_text, source
+    FROM precedents
+    WHERE outcome = 'overturned'
+    AND (
+      insurer ILIKE ${`%${classification.insurer}%`}
+      OR denial_reason ILIKE ${`%${classification.denialReason.split(" ").slice(0, 3).join("%")}%`}
+    )
+    ORDER BY created_at DESC
+    LIMIT 5
+  `;
+
+  return fallback.map(rowToPrecedent);
+}
+
+function rowToPrecedent(r: Record<string, unknown>): Precedent {
+  return {
+    id: r.id as string,
+    caseNumber: r.case_number as string,
+    state: r.state as string,
+    insurer: r.insurer as string,
+    denialReason: r.denial_reason as string,
+    outcome: r.outcome as "overturned" | "upheld" | "partial",
+    reasoning: r.reasoning as string,
+    fullText: r.full_text as string,
+    source: r.source as string,
+  };
+}
