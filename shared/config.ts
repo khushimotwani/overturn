@@ -8,7 +8,7 @@ const ConfigSchema = z.object({
   REDIS_URL: z.string().url("REDIS_URL must be a valid redis:// URL"),
 
   // K2 Think V2
-  K2_API_KEY: z.string().min(1, "K2_API_KEY is required for primary LLM"),
+  K2_API_KEY: z.string().optional(),
   K2_API_URL: z.string().url().default("https://api.mbzuai.ae/v1"),
 
   // Anthropic (backup)

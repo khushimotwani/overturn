@@ -7,6 +7,7 @@ export interface Case {
   classification: Classification | null;
   research: Research | null;
   drafted_appeal_text: string | null;
+  drafted_appeal_url?: string | null;
   submission_method: string | null;
   submitted_at: string | null;
   tracking_number: string | null;
@@ -14,19 +15,35 @@ export interface Case {
   escalation_tier: string;
   resolved_at: string | null;
   recovered_amount: number | null;
+  source_external_id?: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface Classification {
   insurer: string;
-  type: string;
+  type?: string;
+  caseType?: string;
   legalFramework: string;
   denialReason: string;
-  deadline: string | null;
+  deadline?: string | null;
+  deadlineDate?: string | null;
   diagnosisCode?: string;
   procedureCode?: string;
   confidence: number;
+  claimAmount?: number;
+  reasoning?: string;
+}
+
+export interface ClinicalTrial {
+  nctId: string;
+  title: string;
+  status: string;
+  phase?: string;
+  conditions: string[];
+  interventions: string[];
+  briefSummary?: string;
+  url: string;
 }
 
 export interface Research {
@@ -40,6 +57,7 @@ export interface Research {
   relevantPolicyClauses: string[];
   medicalPolicyBulletin?: string;
   legalArguments: string[];
+  supportingTrials?: ClinicalTrial[];
 }
 
 export interface Stats {
@@ -57,6 +75,15 @@ export interface CaseEvent {
   event_type: string;
   payload: Record<string, unknown>;
   created_at: string;
+}
+
+export interface KnotTxPreview {
+  id: string;
+  merchant: string;
+  date: string;
+  amount: number;
+  mcc: string;
+  flaggedReason: string;
 }
 
 const API = "";
@@ -83,13 +110,21 @@ export const api = {
   getCase: (id: string) =>
     json<{ case: Case; events: CaseEvent[] }>(`/api/cases/${id}`),
 
+  listEvents: (id: string) =>
+    json<{ events: CaseEvent[] }>(`/api/cases/${id}/events`).then((r) => r.events),
+
   getStats: (userId: string) =>
     json<{ stats: Stats }>(`/api/stats?userId=${userId}`).then((r) => r.stats),
 
-  ingest: (userId: string, rawText: string) =>
+  ingest: (
+    userId: string,
+    rawText: string,
+    source: "manual" | "gmail" | "usps" | "knot" = "manual",
+    sourceExternalId?: string,
+  ) =>
     json<{ caseId: string; status: string }>(`/api/ingest`, {
       method: "POST",
-      body: JSON.stringify({ userId, rawText, source: "manual" }),
+      body: JSON.stringify({ userId, rawText, source, sourceExternalId }),
     }),
 
   processCase: (id: string) =>
@@ -110,4 +145,62 @@ export const api = {
     json<{ caseId: string; newTier: string }>(`/api/cases/${id}/escalate`, {
       method: "POST",
     }),
+
+  knotPreview: (userId: string) =>
+    json<{ transactions: KnotTxPreview[] }>(
+      `/api/demo/knot/preview?userId=${userId}`,
+    ).then((r) => r.transactions),
+
+  pollGmail: (userId: string) =>
+    json<{ processed: number }>(`/api/watchers/gmail/poll?userId=${userId}`, {
+      method: "POST",
+    }),
+
+  pollKnot: (userId: string) =>
+    json<{ processed: number }>(`/api/watchers/knot/poll?userId=${userId}`, {
+      method: "POST",
+    }),
 };
+
+export function caseTypeLabel(type: string): string {
+  return (
+    {
+      claim_denial: "Claim denial",
+      prior_auth_rejection: "Prior auth rejection",
+      surprise_bill: "Surprise bill",
+      billing_error: "Billing error",
+      collection: "Debt collection",
+      prescription_denial: "Prescription denial",
+    }[type] ?? type
+  );
+}
+
+export function statusLabel(status: string): string {
+  return status.replace(/_/g, " ");
+}
+
+const PIPELINE_ORDER = [
+  "detected",
+  "classified",
+  "researching",
+  "researched",
+  "drafting",
+  "drafted",
+  "pending_approval",
+  "submitted",
+  "awaiting_response",
+];
+
+export function statusIndex(status: string): number {
+  const i = PIPELINE_ORDER.indexOf(status);
+  return i === -1 ? 0 : i;
+}
+
+export function isTerminal(status: string): boolean {
+  return (
+    status === "resolved_won" ||
+    status === "resolved_lost" ||
+    status === "resolved_partial" ||
+    status === "cancelled"
+  );
+}

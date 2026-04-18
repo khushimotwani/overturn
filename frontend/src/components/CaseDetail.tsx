@@ -1,5 +1,9 @@
-import { useState } from "react";
-import { api, type Case } from "../api";
+import { useEffect, useState } from "react";
+import { api, caseTypeLabel, type Case, type CaseEvent } from "../api";
+import { CaseTypeIcon } from "./CaseTypeIcon";
+import { PipelineStatus } from "./PipelineStatus";
+import { EventsTimeline } from "./EventsTimeline";
+import { ClinicalTrialsCard } from "./ClinicalTrialsCard";
 
 interface Props {
   caseData: Case;
@@ -7,9 +11,37 @@ interface Props {
   onChange: () => void;
 }
 
+function formatAmount(n: number | null | undefined): string | null {
+  if (n == null) return null;
+  return n.toLocaleString(undefined, {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  });
+}
+
 export function CaseDetail({ caseData: c, onClose, onChange }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [events, setEvents] = useState<CaseEvent[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const ev = await api.listEvents(c.id);
+        if (!cancelled) setEvents(ev);
+      } catch {
+        // Events are a nice-to-have; swallow errors quietly.
+      }
+    }
+    load();
+    const interval = setInterval(load, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [c.id]);
 
   async function doSubmit(method: "certified_mail" | "fax" | "portal") {
     setBusy("submit");
@@ -39,21 +71,33 @@ export function CaseDetail({ caseData: c, onClose, onChange }: Props) {
     }
   }
 
+  const claimAmount = formatAmount(c.classification?.claimAmount);
+  const trials = c.research?.supportingTrials ?? [];
+
   return (
-    <aside className="bg-white rounded-xl border border-slate-200 p-5 sticky top-6 space-y-5 text-sm">
-      <header className="flex items-start justify-between">
-        <div>
-          <div className="text-xs text-slate-500 uppercase tracking-wider">Case</div>
-          <div className="font-mono text-xs text-slate-700 mt-1">{c.id.slice(0, 13)}…</div>
+    <aside className="bg-white rounded-xl border border-slate-200 p-5 sticky top-6 space-y-5 text-sm max-h-[calc(100vh-3rem)] overflow-y-auto">
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <CaseTypeIcon type={c.type} />
+          <div className="min-w-0">
+            <div className="text-xs text-slate-500 uppercase tracking-wider">
+              {caseTypeLabel(c.type)}
+            </div>
+            <div className="font-mono text-xs text-slate-700 mt-0.5 truncate">
+              {c.id.slice(0, 13)}…
+            </div>
+          </div>
         </div>
         <button
           onClick={onClose}
-          className="text-slate-400 hover:text-slate-700"
+          className="text-slate-400 hover:text-slate-700 flex-shrink-0"
           aria-label="Close"
         >
           ✕
         </button>
       </header>
+
+      <PipelineStatus status={c.status} />
 
       {c.classification && (
         <section>
@@ -62,7 +106,14 @@ export function CaseDetail({ caseData: c, onClose, onChange }: Props) {
             <Row k="Insurer" v={c.classification.insurer} />
             <Row k="Denial reason" v={c.classification.denialReason} />
             <Row k="Framework" v={c.classification.legalFramework.replace(/_/g, " ")} />
-            <Row k="Deadline" v={c.classification.deadline ?? "—"} />
+            {claimAmount && <Row k="Claim amount" v={claimAmount} />}
+            {c.classification.procedureCode && (
+              <Row k="Procedure" v={c.classification.procedureCode} />
+            )}
+            {c.classification.diagnosisCode && (
+              <Row k="Diagnosis" v={c.classification.diagnosisCode} />
+            )}
+            <Row k="Deadline" v={c.classification.deadline ?? c.classification.deadlineDate ?? "—"} />
             <Row
               k="Confidence"
               v={`${Math.round(c.classification.confidence * 100)}%`}
@@ -81,7 +132,8 @@ export function CaseDetail({ caseData: c, onClose, onChange }: Props) {
               <li key={p.caseNumber} className="bg-slate-50 rounded p-2">
                 <div className="font-mono text-slate-700">{p.caseNumber}</div>
                 <div className="text-slate-500 mt-0.5">
-                  {p.state} • {p.insurer} • <span className="text-emerald-600 font-medium">{p.outcome}</span>
+                  {p.state} • {p.insurer} •{" "}
+                  <span className="text-emerald-600 font-medium">{p.outcome}</span>
                 </div>
               </li>
             ))}
@@ -89,9 +141,23 @@ export function CaseDetail({ caseData: c, onClose, onChange }: Props) {
         </section>
       )}
 
+      <ClinicalTrialsCard trials={trials} />
+
       {c.drafted_appeal_text && (
         <section>
-          <h4 className="font-semibold text-slate-800 mb-2">Drafted appeal</h4>
+          <h4 className="font-semibold text-slate-800 mb-2 flex items-center justify-between">
+            <span>Drafted appeal</span>
+            {c.drafted_appeal_url && (
+              <a
+                href={c.drafted_appeal_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-medium text-brand-600 hover:text-brand-700"
+              >
+                View PDF →
+              </a>
+            )}
+          </h4>
           <pre className="bg-slate-900 text-slate-100 rounded-lg p-3 text-[11px] whitespace-pre-wrap max-h-64 overflow-y-auto font-serif">
             {c.drafted_appeal_text}
           </pre>
@@ -137,10 +203,13 @@ export function CaseDetail({ caseData: c, onClose, onChange }: Props) {
           </div>
         )}
         {result && (
-          <div className="mt-3 text-xs text-slate-700 bg-slate-100 rounded p-2">
-            {result}
-          </div>
+          <div className="mt-3 text-xs text-slate-700 bg-slate-100 rounded p-2">{result}</div>
         )}
+      </section>
+
+      <section>
+        <h4 className="font-semibold text-slate-800 mb-2">Pipeline events</h4>
+        <EventsTimeline events={events} />
       </section>
     </aside>
   );
