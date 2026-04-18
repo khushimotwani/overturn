@@ -23,9 +23,15 @@ const ConfigSchema = z.object({
   LOB_API_KEY: z.string().optional(),
   LOB_ENV: z.enum(["test", "live"]).default("test"),
 
-  // Phaxio
+  // Phaxio (legacy fax provider — kept for backwards compat)
   PHAXIO_API_KEY: z.string().optional(),
   PHAXIO_API_SECRET: z.string().optional(),
+
+  // Sinch Fax (preferred fax provider)
+  SINCH_FAX_KEY_ID: z.string().optional(),
+  SINCH_FAX_KEY_SECRET: z.string().optional(),
+  SINCH_FAX_PROJECT_ID: z.string().optional(),
+  SINCH_FAX_FROM: z.string().optional(),
 
   // Knot
   KNOT_API_KEY: z.string().optional(),

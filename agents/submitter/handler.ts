@@ -142,18 +142,57 @@ async function submitViaFax(
   appealText: string,
   classification: Classification | null,
 ): Promise<string> {
-  if (!config.PHAXIO_API_KEY || !config.PHAXIO_API_SECRET) {
-    log.warn("PHAXIO_API_KEY/SECRET not set — returning mock fax confirmation");
-    return `MOCK-FAX-${Date.now()}`;
-  }
-
   const contact = lookupInsurer(classification?.insurer ?? "");
   if (!contact.fax) {
     throw new Error(`No fax number on file for ${contact.name}. Use certified_mail instead.`);
   }
 
+  if (config.SINCH_FAX_KEY_ID && config.SINCH_FAX_KEY_SECRET && config.SINCH_FAX_PROJECT_ID) {
+    return submitViaSinch(appealText, contact.fax);
+  }
+
+  if (config.PHAXIO_API_KEY && config.PHAXIO_API_SECRET) {
+    return submitViaPhaxio(appealText, contact.fax);
+  }
+
+  log.warn("No fax provider configured (set SINCH_FAX_* or PHAXIO_*) — returning mock fax confirmation");
+  return `MOCK-FAX-${Date.now()}`;
+}
+
+async function submitViaSinch(appealText: string, faxNumber: string): Promise<string> {
+  const auth = btoa(`${config.SINCH_FAX_KEY_ID}:${config.SINCH_FAX_KEY_SECRET}`);
+  const url = `https://fax.api.sinch.com/v3/projects/${config.SINCH_FAX_PROJECT_ID}/faxes`;
+
+  const body: Record<string, unknown> = {
+    to: faxNumber,
+    contentText: appealText,
+  };
+  if (config.SINCH_FAX_FROM) body.from = config.SINCH_FAX_FROM;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Sinch Fax API error (${response.status}): ${text}`);
+  }
+
+  const data = (await response.json()) as { id?: string };
+  if (!data.id) {
+    throw new Error(`Sinch Fax returned no id: ${JSON.stringify(data)}`);
+  }
+  return `SINCH-${data.id}`;
+}
+
+async function submitViaPhaxio(appealText: string, faxNumber: string): Promise<string> {
   const form = new FormData();
-  form.append("to", contact.fax);
+  form.append("to", faxNumber);
   form.append("string_data", appealText);
   form.append("string_data_type", "text");
 
