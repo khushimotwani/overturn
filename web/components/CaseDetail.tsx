@@ -16,6 +16,7 @@ import { EventsTimeline } from "./EventsTimeline";
 import { PolicyBulletinCard } from "./PolicyBulletinCard";
 import { PrecedentList } from "./PrecedentList";
 import { StatusBadge } from "./StatusBadge";
+import { VerifiedReviewersCard } from "./VerifiedReviewersCard";
 
 interface Props {
   caseData: Case;
@@ -82,6 +83,7 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
   const trials = c.research?.supportingTrials ?? [];
   const bullets = c.research?.relevantPolicyClauses ?? [];
   const precs = c.research?.precedents ?? [];
+  const reviewers = c.research?.verifiedReviewers ?? [];
 
   return (
     <aside className="card p-0 sticky top-[84px] overflow-hidden max-h-[calc(100vh-104px)] flex flex-col">
@@ -169,6 +171,7 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
         <PolicyBulletinCard clauses={bullets} />
         <PrecedentList precedents={precs} />
         <ClinicalTrialsCard trials={trials} />
+        <VerifiedReviewersCard reviewers={reviewers} />
 
         {c.drafted_appeal_text && (
           <section>

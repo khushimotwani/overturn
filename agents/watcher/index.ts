@@ -4,6 +4,7 @@ import {
   handleGmailAuthUrl,
   handleGmailCallback,
   handleGmailCheck,
+  handleImessageCheck,
   handleKnotCheck,
   handleManualIngest,
 } from "./handler";
@@ -44,6 +45,12 @@ app.post("/check/gmail", async (c) => {
 app.post("/check/knot", async (c) => {
   const userId = c.req.query("userId") ?? undefined;
   const results = await handleKnotCheck(userId);
+  return c.json({ processed: results.length, results });
+});
+
+app.post("/check/imessage", async (c) => {
+  const userId = c.req.query("userId") ?? undefined;
+  const results = await handleImessageCheck(userId);
   return c.json({ processed: results.length, results });
 });
 

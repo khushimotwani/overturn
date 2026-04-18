@@ -20,8 +20,10 @@ export async function runOpenClawAgent(options: PortalTaskOptions): Promise<stri
 
   log.info("Dispatching OpenClaw agent", { portalUrl });
 
+  // OpenClaw >= 2026.4 requires --agent / --to / --session-id to pick a routing
+  // target. `main` is the default workspace agent created by `openclaw onboard`.
   const proc = spawn({
-    cmd: ["openclaw", "agent", "--message", fullPrompt, "--json"],
+    cmd: ["openclaw", "agent", "--agent", "main", "--message", fullPrompt, "--json"],
     stdout: "pipe",
     stderr: "pipe",
     timeout: timeoutMs,
