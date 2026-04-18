@@ -333,9 +333,9 @@ async function main() {
       count++;
       caseIdx++;
 
-      if (count >= 60) break;
+      if (count >= 120) break;
     }
-    if (count >= 60) break;
+    if (count >= 120) break;
   }
 
   console.log(`Wrote ${count} precedent JSON files to ${OUT}`);
