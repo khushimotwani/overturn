@@ -9,6 +9,12 @@ import { publishEvent } from "../../shared/events";
 import { complete } from "../../shared/llm";
 import { createLogger } from "../../shared/logger";
 import {
+  extractReviewerCandidates,
+  isLikelyPhysician,
+  searchByName,
+  type NpiRecord,
+} from "../../shared/npi";
+import {
   bulletinsAsPolicyClauses,
   findBulletins,
 } from "../../shared/policy-bulletins";
@@ -18,6 +24,7 @@ import type {
   ClinicalTrial,
   Precedent,
   ResearchResult,
+  VerifiedReviewer,
 } from "../../shared/types";
 
 const log = createLogger("researcher");
@@ -50,6 +57,11 @@ export async function handleResearch(
   // For drug/prescription denials, pull supporting clinical trials from ClinicalTrials.gov.
   const rawText = (caseRow.adverse_action_doc as string | null) ?? "";
   const supportingTrials = await gatherSupportingTrials(classification, rawText);
+
+  // Verify reviewer names in the denial against CMS NPPES. A missing/deactivated
+  // NPI for a named "medical director" is a tangible escalation lever — the
+  // appeal letter can cite it explicitly.
+  const verifiedReviewers = await verifyReviewers(rawText);
 
   // Match insurer clinical-policy bulletins cited by the denial and feed them
   // into the prompt alongside precedent language. This gives the LLM the
@@ -97,6 +109,7 @@ export async function handleResearch(
     medicalPolicyBulletin,
     legalArguments,
     supportingTrials: supportingTrials.length > 0 ? supportingTrials : undefined,
+    verifiedReviewers: verifiedReviewers.length > 0 ? verifiedReviewers : undefined,
   };
 
   // Update case
@@ -114,6 +127,7 @@ export async function handleResearch(
       argumentCount: legalArguments.length,
       trialCount: supportingTrials.length,
       bulletinCount: matchedBulletins.length,
+      reviewerCount: verifiedReviewers.length,
     })})
   `;
 
@@ -127,9 +141,51 @@ export async function handleResearch(
     precedents: precedents.length,
     arguments: legalArguments.length,
     trials: supportingTrials.length,
+    reviewers: verifiedReviewers.length,
   });
 
   return { caseId, research };
+}
+
+async function verifyReviewers(rawText: string): Promise<VerifiedReviewer[]> {
+  if (!rawText) return [];
+  const candidates = extractReviewerCandidates(rawText);
+  if (candidates.length === 0) return [];
+
+  const verified: VerifiedReviewer[] = [];
+  for (const c of candidates) {
+    try {
+      const results = await searchByName({
+        firstName: c.firstName,
+        lastName: c.lastName,
+        limit: 5,
+      });
+      const hit = results.find(isLikelyPhysician) ?? results.find((r) => r.isPhysician);
+      if (!hit) continue;
+      verified.push(toVerifiedReviewer(hit, c.context));
+    } catch (err) {
+      log.warn("NPPES lookup failed", {
+        firstName: c.firstName,
+        lastName: c.lastName,
+        error: String(err),
+      });
+    }
+  }
+  return verified;
+}
+
+function toVerifiedReviewer(record: NpiRecord, context: string): VerifiedReviewer {
+  return {
+    npi: record.npi,
+    firstName: record.firstName,
+    lastName: record.lastName,
+    credential: record.credential,
+    taxonomyDesc: record.primaryTaxonomy?.desc,
+    state: record.primaryTaxonomy?.state ?? record.addresses[0]?.state,
+    isPhysician: record.isPhysician,
+    registryUrl: record.registryUrl,
+    context,
+  };
 }
 
 async function searchPrecedents(classification: Classification): Promise<Precedent[]> {
@@ -203,21 +259,51 @@ async function gatherSupportingTrials(
 
     if (!query.term && !query.condition && !query.intervention) return [];
 
-    const trials = await searchTrials({
+    // Prefer recruiting or active-not-recruiting Phase 2-4 trials. These are
+    // the ones appeals can plausibly point to as "this is standard-of-care
+    // under investigation, not experimental."
+    const primary = await searchTrials({
       condition: query.condition,
       intervention: query.intervention,
       term: query.term,
-      statusFilter: null,
+      statusFilters: ["RECRUITING", "ACTIVE_NOT_RECRUITING"],
+      phases: ["PHASE2", "PHASE3", "PHASE4"],
       pageSize: 5,
     });
 
+    // If the insurer called the named drug "experimental," widen to its class
+    // — trials for sibling molecules often carry the same evidence weight.
+    let classTrials: ClinicalTrial[] = [];
+    if (primary.length < 3 && query.interventionSynonyms.length > 0) {
+      const synonymTerm = query.interventionSynonyms.slice(0, 3).join(" OR ");
+      classTrials = await searchTrials({
+        condition: query.condition,
+        intervention: synonymTerm,
+        term: [query.drugClass, query.condition].filter(Boolean).join(" "),
+        statusFilters: ["RECRUITING", "ACTIVE_NOT_RECRUITING", "COMPLETED"],
+        phases: ["PHASE3", "PHASE4"],
+        pageSize: 3,
+      });
+    }
+
+    const seen = new Set<string>();
+    const merged: ClinicalTrial[] = [];
+    for (const t of [...primary, ...classTrials]) {
+      if (seen.has(t.nctId)) continue;
+      seen.add(t.nctId);
+      merged.push(t);
+      if (merged.length >= 6) break;
+    }
+
     log.info("Clinical trials matched", {
-      count: trials.length,
+      count: merged.length,
       term: query.term,
       condition: query.condition,
       intervention: query.intervention,
+      drugClass: query.drugClass,
+      classFallback: classTrials.length > 0,
     });
-    return trials;
+    return merged;
   } catch (err) {
     log.warn("ClinicalTrials.gov search failed", { error: String(err) });
     return [];

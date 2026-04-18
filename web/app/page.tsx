@@ -183,6 +183,7 @@ export default function Page() {
                     const claim = formatCurrency(
                       c.classification?.claimAmount,
                     );
+                    const trialCount = c.research?.supportingTrials?.length ?? 0;
                     return (
                       <li
                         key={c.id}
@@ -212,6 +213,18 @@ export default function Page() {
                                   <span>·</span>
                                   <span className="font-semibold text-ink-700">
                                     {claim}
+                                  </span>
+                                </>
+                              )}
+                              {trialCount > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200"
+                                    title={`${trialCount} matching clinical trial${trialCount === 1 ? "" : "s"} on ClinicalTrials.gov`}
+                                  >
+                                    <span aria-hidden>🧪</span>
+                                    {trialCount} trial{trialCount === 1 ? "" : "s"}
                                   </span>
                                 </>
                               )}

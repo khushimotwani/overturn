@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
   usps_credentials JSONB,
   knot_user_id TEXT,
   knot_last_transaction_at TIMESTAMPTZ,
+  imessage_handle TEXT,
+  imessage_last_message_at TIMESTAMPTZ,
   policy_doc_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

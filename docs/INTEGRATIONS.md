@@ -181,6 +181,39 @@ The daemon listens on `ws://127.0.0.1:18789` by default. Keep the default
 
 Without OpenClaw, portal submissions fall through to a mock confirmation.
 
+## iMessage ingest (via OpenClaw)
+
+Users can forward any denial text, screenshot, or forwarded insurer email to
+an Overturn iMessage handle. The watcher pulls messages off iMessage through
+OpenClaw and ingests them as cases automatically.
+
+Two modes are supported:
+
+**1. Webhook mode** (always works, no daemon needed for the call itself):
+`POST /api/ingest/imessage` with `{ messageId, from, text, date? }` — the
+gateway validates, dedups by `messageId`, and runs the normal ingest path.
+Use this when your iMessage bridge can HTTP-post directly (Shortcuts, a Mac
+daemon, etc.).
+
+**2. Live poll mode** (requires openclaw on a macOS host):
+
+```bash
+# One-time macOS host setup.
+bun add -g openclaw@latest
+openclaw onboard --non-interactive --accept-risk --install-daemon
+openclaw channels login --channel imessage
+```
+
+Users then set their iMessage handle (phone in E.164 or `@icloud.com`) in
+Settings → iMessage forwarding. The watcher's `POST /api/watchers/imessage/poll`
+route calls `openclaw message read --channel imessage` and ingests any new
+messages matching insurer denial keywords. Handle routing is per-user, so one
+openclaw install can serve an entire team.
+
+No key required — iMessage uses the Apple host's own account. If the daemon
+is down or the channel isn't logged in, the poll returns `processed: 0`
+gracefully.
+
 ## Summary
 
 | Var | Required? | What dies without it |
@@ -196,4 +229,4 @@ Without OpenClaw, portal submissions fall through to a mock confirmation.
 | `PHAXIO_API_KEY/SECRET` | no | fax returns mock confirmation |
 | `GMAIL_CLIENT_ID/SECRET` | no | Gmail watcher can't auto-poll |
 | `KNOT_API_KEY` | no | transaction watcher uses sample data |
-| `OPENCLAW_GATEWAY_URL` | no | portal submission uses mock |
+| `OPENCLAW_GATEWAY_URL` | no | portal submission uses mock + iMessage live poll returns 0 |

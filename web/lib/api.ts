@@ -60,6 +60,19 @@ export interface Research {
   medicalPolicyBulletin?: string;
   legalArguments: string[];
   supportingTrials?: ClinicalTrial[];
+  verifiedReviewers?: VerifiedReviewer[];
+}
+
+export interface VerifiedReviewer {
+  npi: string;
+  firstName: string;
+  lastName: string;
+  credential?: string;
+  taxonomyDesc?: string;
+  state?: string;
+  isPhysician: boolean;
+  registryUrl: string;
+  context: string;
 }
 
 export interface Stats {
@@ -246,11 +259,21 @@ export const api = {
     displayName?: string;
     notificationPrefs?: { email: boolean; approvals: boolean; escalations: boolean };
     policyText?: string;
+    imessageHandle?: string;
   }) =>
     json<{ settings: UserSettings }>(`/api/settings`, {
       method: "PUT",
       body: JSON.stringify(data),
     }).then((r) => r.settings),
+  pollImessage: () =>
+    json<{ processed: number; results: unknown[] }>(`/api/watchers/imessage/poll`, {
+      method: "POST",
+    }),
+  ingestImessage: (msg: { messageId: string; from: string; text: string; date?: string; force?: boolean }) =>
+    json<{ caseId: string | null; created: boolean; ingested: boolean; reason?: string }>(
+      `/api/ingest/imessage`,
+      { method: "POST", body: JSON.stringify(msg) },
+    ),
 };
 
 export interface UserSettings {
@@ -265,6 +288,7 @@ export interface UserSettings {
   policyDocExcerpt: string | null;
   hasGmail: boolean;
   hasKnot: boolean;
+  imessageHandle: string | null;
   lastLoginAt: string | null;
 }
 

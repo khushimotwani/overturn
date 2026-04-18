@@ -13,6 +13,13 @@ import {
   isLikelySurpriseBill,
   listTransactions,
 } from "../../shared/knot";
+import {
+  formatAsIngestText as formatImessageAsIngestText,
+  imessageHealthCheck,
+  isLikelyInsurerMessage,
+  listMessages as listImessageMessages,
+  type IMessageRecord,
+} from "../../shared/imessage";
 import { createLogger } from "../../shared/logger";
 import type { AdverseActionCandidate } from "../../shared/types";
 import { AdverseActionCandidateSchema } from "../../shared/types";
@@ -46,7 +53,7 @@ interface ManualIngestInput {
 async function createCaseWithDedup(input: {
   userId: string;
   rawText: string;
-  source: "gmail" | "usps" | "knot";
+  source: "gmail" | "usps" | "knot" | "imessage";
   sourceExternalId?: string;
   senderDomain?: string;
   caseType?: "claim_denial" | "prior_auth_rejection" | "surprise_bill";
@@ -104,7 +111,7 @@ async function createCaseWithDedup(input: {
 export async function handleManualIngest(
   input: ManualIngestInput,
 ): Promise<{ caseId: string; status: string }> {
-  const source = (input.source as "gmail" | "usps" | "knot") ?? "gmail";
+  const source = (input.source as "gmail" | "usps" | "knot" | "imessage") ?? "gmail";
   const { caseId } = await createCaseWithDedup({
     userId: input.userId,
     rawText: input.rawText,
@@ -251,4 +258,104 @@ export async function handleKnotCheck(
 
 export function isInsurerDomain(domain: string): boolean {
   return INSURER_DOMAINS.some((d) => domain.endsWith(d));
+}
+
+// ── iMessage ingest (via OpenClaw) ──
+
+export interface ImessageIngestCandidate {
+  externalId: string;
+  receivedAt: string;
+  from: string;
+  preview: string;
+  fromInsurer: boolean;
+}
+
+// Accepts a payload from either the /check/imessage poll route OR the
+// /api/ingest/imessage webhook, which pass the normalized iMessage record
+// directly so we don't depend on the openclaw daemon for webhook mode.
+export async function handleImessageIngest(
+  userId: string,
+  msg: IMessageRecord,
+  options: { force?: boolean } = {},
+): Promise<{ caseId: string; created: boolean; ingested: boolean }> {
+  if (!options.force && !isLikelyInsurerMessage(msg)) {
+    return { caseId: "", created: false, ingested: false };
+  }
+
+  const sourceExternalId = `imessage:${msg.id}`;
+  const result = await createCaseWithDedup({
+    userId,
+    rawText: formatImessageAsIngestText(msg),
+    source: "imessage",
+    sourceExternalId,
+    senderDomain: msg.from,
+  });
+
+  return { caseId: result.caseId, created: result.created, ingested: true };
+}
+
+export async function handleImessageCheck(
+  userId?: string,
+): Promise<ImessageIngestCandidate[]> {
+  const users = userId
+    ? await sql`SELECT id, imessage_handle, imessage_last_message_at FROM users WHERE id = ${userId} AND imessage_handle IS NOT NULL`
+    : await sql`SELECT id, imessage_handle, imessage_last_message_at FROM users WHERE imessage_handle IS NOT NULL`;
+
+  if (users.length === 0) return [];
+
+  if (!(await imessageHealthCheck())) {
+    log.warn("OpenClaw gateway unreachable — iMessage poll skipped");
+    return [];
+  }
+
+  const created: ImessageIngestCandidate[] = [];
+
+  for (const u of users) {
+    const handle = u.imessage_handle as string;
+    const lastAt = u.imessage_last_message_at as Date | null;
+    const sinceIso = lastAt?.toISOString();
+
+    let messages: IMessageRecord[] = [];
+    try {
+      messages = await listImessageMessages(handle, { limit: 25 });
+    } catch (err) {
+      log.error("iMessage list failed", { userId: u.id, error: String(err) });
+      continue;
+    }
+
+    // Openclaw's --after takes a provider id, not a timestamp. We filter
+    // locally by date so behavior is consistent across bridges.
+    const fresh = sinceIso
+      ? messages.filter((m) => m.date > sinceIso)
+      : messages;
+
+    let maxDate = lastAt ? lastAt.getTime() : 0;
+
+    for (const m of fresh) {
+      const t = Date.parse(m.date);
+      if (Number.isFinite(t) && t > maxDate) maxDate = t;
+
+      const result = await handleImessageIngest(u.id as string, m);
+      if (result.ingested && result.created) {
+        created.push({
+          externalId: m.id,
+          receivedAt: m.date,
+          from: m.from,
+          preview: m.text.slice(0, 160),
+          fromInsurer: isLikelyInsurerMessage(m),
+        });
+      }
+    }
+
+    if (maxDate > 0) {
+      await sql`
+        UPDATE users
+        SET imessage_last_message_at = ${new Date(maxDate).toISOString()}::timestamptz
+        WHERE id = ${u.id}
+      `;
+    }
+  }
+
+  log.info("iMessage poll complete", { usersChecked: users.length, created: created.length });
+  return created;
 }

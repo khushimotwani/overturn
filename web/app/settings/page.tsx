@@ -13,6 +13,8 @@ export default function SettingsPage() {
   const [displayName, setDisplayName] = useState("");
   const [policyText, setPolicyText] = useState("");
   const [prefs, setPrefs] = useState({ email: true, approvals: true, escalations: true });
+  const [imessageHandle, setImessageHandle] = useState("");
+  const [polling, setPolling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -30,6 +32,7 @@ export default function SettingsPage() {
         setDisplayName(s.displayName ?? "");
         setPolicyText("");
         setPrefs(s.notificationPrefs);
+        setImessageHandle(s.imessageHandle ?? "");
       } catch (e) {
         setMessage(e instanceof Error ? e.message : "load failed");
       }
@@ -44,6 +47,7 @@ export default function SettingsPage() {
         displayName: displayName.trim() || undefined,
         notificationPrefs: prefs,
         policyText: policyText.trim() ? policyText : undefined,
+        imessageHandle: imessageHandle.trim(),
       });
       setSettings(next);
       setPolicyText("");
@@ -130,6 +134,61 @@ export default function SettingsPage() {
               desc="Flag medical card charges"
               connected={!!settings?.hasKnot}
             />
+          </div>
+        </section>
+
+        <section className="card p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-ink-900">iMessage forwarding</h2>
+            <span className="text-[11px] font-medium rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 ring-1 ring-emerald-200">
+              Powered by OpenClaw
+            </span>
+          </div>
+          <p className="text-xs text-ink-500">
+            Forward any denial text, screenshot, or forwarded email to the handle
+            below. Overturn pulls it off iMessage via OpenClaw and opens a case
+            automatically. Works with phone numbers (E.164) or iMessage emails.
+          </p>
+
+          <label className="block">
+            <span className="text-xs font-medium text-ink-700">Your iMessage handle</span>
+            <input
+              type="text"
+              value={imessageHandle}
+              onChange={(e) => setImessageHandle(e.target.value)}
+              placeholder="+15551234567 or you@icloud.com"
+              className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:border-brand-400 focus:outline-none"
+            />
+            <span className="mt-1 block text-[11px] text-ink-500">
+              We only read messages from this handle. Leave blank to disable.
+            </span>
+          </label>
+
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              disabled={polling || !settings?.imessageHandle}
+              onClick={async () => {
+                setPolling(true);
+                setMessage(null);
+                try {
+                  const r = await api.pollImessage();
+                  setMessage(`Polled iMessage: ${r.processed} new case(s).`);
+                } catch (e) {
+                  setMessage(e instanceof Error ? e.message : "poll failed");
+                } finally {
+                  setPolling(false);
+                }
+              }}
+              className="rounded-lg border border-ink-200 px-3 py-1.5 text-xs font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-50"
+            >
+              {polling ? "Polling..." : "Poll iMessage now"}
+            </button>
+            {settings?.imessageHandle ? (
+              <span className="text-[11px] text-emerald-700">Connected — forward to above handle.</span>
+            ) : (
+              <span className="text-[11px] text-ink-400">Save a handle first, then poll.</span>
+            )}
           </div>
         </section>
 

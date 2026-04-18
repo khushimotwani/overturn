@@ -113,12 +113,26 @@ export const ClinicalTrialSchema = z.object({
 });
 export type ClinicalTrial = z.infer<typeof ClinicalTrialSchema>;
 
+export const VerifiedReviewerSchema = z.object({
+  npi: z.string(),
+  firstName: z.string(),
+  lastName: z.string(),
+  credential: z.string().optional(),
+  taxonomyDesc: z.string().optional(),
+  state: z.string().optional(),
+  isPhysician: z.boolean(),
+  registryUrl: z.string(),
+  context: z.string(),
+});
+export type VerifiedReviewer = z.infer<typeof VerifiedReviewerSchema>;
+
 export const ResearchResultSchema = z.object({
   precedents: z.array(PrecedentSchema),
   relevantPolicyClauses: z.array(z.string()),
   medicalPolicyBulletin: z.string().nullish(),
   legalArguments: z.array(z.string()),
   supportingTrials: z.array(ClinicalTrialSchema).optional(),
+  verifiedReviewers: z.array(VerifiedReviewerSchema).optional(),
 });
 export type ResearchResult = z.infer<typeof ResearchResultSchema>;
 
@@ -157,7 +171,7 @@ export type CaseEvent = z.infer<typeof EventSchema>;
 // ── API Schemas ──
 
 export const AdverseActionCandidateSchema = z.object({
-  source: z.enum(["gmail", "usps", "knot"]),
+  source: z.enum(["gmail", "usps", "knot", "imessage"]),
   rawText: z.string(),
   senderDomain: z.string().optional(),
   receivedAt: z.string(),

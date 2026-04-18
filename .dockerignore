@@ -1,0 +1,50 @@
+# Mirror the spirit of .gitignore so Dedalus / docker compose build
+# never ships build artifacts, local creds, or macOS metadata into images.
+
+node_modules/
+**/node_modules/
+dist/
+coverage/
+tmp/
+.turbo/
+.next/
+web/.next/
+web/node_modules/
+
+# OS / editor cruft
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Local-only secrets. Images should rely on runtime env from Dedalus.
+.env
+.env.local
+.env.*.local
+
+# Repo tooling / meta
+.git/
+.gitignore
+.github/
+.cursorrules
+.gstack/
+scripts/backup.sh
+scripts/restore.sh
+backups/
+
+# Tests are not needed inside shipped images (agents don't run bun:test).
+tests/
+**/*.test.ts
+**/*.test.tsx
+
+# Docs
+docs/
+README.md
+*.md
+
+# Lockfile variants
+bun.lockb
+*.sql.bak
+*.rdb
+*.log

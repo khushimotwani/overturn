@@ -8,6 +8,8 @@ import {
   handleGmailAuthUrl,
   handleGmailCallback,
   handleGmailCheck,
+  handleImessageCheck,
+  handleImessageIngest,
   handleKnotCheck,
   handleManualIngest,
 } from "../watcher/handler";
@@ -183,6 +185,8 @@ app.use("/api/cases", requireUser);
 app.use("/api/stats", requireUser);
 app.use("/api/ingest", requireUser);
 app.use("/api/ingest/pdf", requireUser);
+app.use("/api/ingest/imessage", requireUser);
+app.use("/api/ingest/usps", requireUser);
 app.use("/api/watchers/*", requireUser);
 app.use("/api/demo/*", requireUser);
 app.use("/api/settings", requireUser);
@@ -472,7 +476,8 @@ app.get("/api/settings", async (c) => {
   const userId = getUser(c).id;
   const [row] = await sql`
     SELECT email, display_name, onboarding_complete, notification_prefs,
-           policy_doc_text, gmail_credentials, knot_user_id, last_login_at
+           policy_doc_text, gmail_credentials, knot_user_id, imessage_handle,
+           last_login_at
     FROM users WHERE id = ${userId}
   `;
   if (!row) return c.json({ error: "user not found" }, 404);
@@ -491,6 +496,7 @@ app.get("/api/settings", async (c) => {
       policyDocExcerpt: policyText ? policyText.slice(0, 500) : null,
       hasGmail: Boolean(row.gmail_credentials),
       hasKnot: Boolean(row.knot_user_id),
+      imessageHandle: (row.imessage_handle as string | null) ?? null,
       lastLoginAt: row.last_login_at,
     },
   });
@@ -506,6 +512,13 @@ const SettingsUpdateSchema = z.object({
     })
     .optional(),
   policyText: z.string().max(100_000).optional(),
+  // E.164 phone ("+15551234567") or email. Empty string clears it.
+  imessageHandle: z
+    .string()
+    .trim()
+    .max(254)
+    .regex(/^$|^(\+?[0-9()\-\s]{7,20}|[^\s@]+@[^\s@]+\.[^\s@]+)$/, "Must be a phone number or email")
+    .optional(),
 });
 
 app.put("/api/settings", async (c) => {
@@ -527,10 +540,15 @@ app.put("/api/settings", async (c) => {
   if (d.policyText !== undefined) {
     await sql`UPDATE users SET policy_doc_text = ${d.policyText} WHERE id = ${userId}`;
   }
+  if (d.imessageHandle !== undefined) {
+    const value = d.imessageHandle.trim() === "" ? null : d.imessageHandle.trim();
+    await sql`UPDATE users SET imessage_handle = ${value} WHERE id = ${userId}`;
+  }
 
   const [row] = await sql`
     SELECT email, display_name, onboarding_complete, notification_prefs,
-           policy_doc_text, gmail_credentials, knot_user_id, last_login_at
+           policy_doc_text, gmail_credentials, knot_user_id, imessage_handle,
+           last_login_at
     FROM users WHERE id = ${userId}
   `;
   if (!row) return c.json({ error: "user not found" }, 404);
@@ -548,6 +566,7 @@ app.put("/api/settings", async (c) => {
       policyDocExcerpt: policyText ? policyText.slice(0, 500) : null,
       hasGmail: Boolean(row.gmail_credentials),
       hasKnot: Boolean(row.knot_user_id),
+      imessageHandle: (row.imessage_handle as string | null) ?? null,
       lastLoginAt: row.last_login_at,
     },
   });
@@ -596,6 +615,110 @@ app.post("/api/watchers/knot/poll", async (c) => {
     log.error("Knot poll failed", { error: String(err) });
     return c.json({ error: String(err) }, 500);
   }
+});
+
+app.post("/api/watchers/imessage/poll", async (c) => {
+  const userId = getUser(c).id;
+  try {
+    const results = await handleImessageCheck(userId);
+    return c.json({ processed: results.length, results });
+  } catch (err) {
+    log.error("iMessage poll failed", { error: String(err) });
+    return c.json({ error: String(err) }, 500);
+  }
+});
+
+// Session-authed webhook: openclaw channel router (or a demo caller) POSTs
+// a single iMessage record directly, we dedup + ingest it without touching
+// the openclaw daemon. Useful when your daemon lives off-box or you want to
+// proxy messages through a bridge.
+const ImessageIngestSchema = z.object({
+  messageId: z.string().min(1).max(256),
+  date: z.string().min(1).max(64).optional(),
+  from: z.string().min(1).max(254),
+  text: z.string().min(1).max(100_000),
+  attachments: z
+    .array(
+      z.object({
+        name: z.string().max(512),
+        mimeType: z.string().max(128).optional(),
+        url: z.string().max(2048).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
+  force: z.boolean().optional(),
+});
+
+app.post("/api/ingest/imessage", async (c) => {
+  const userId = getUser(c).id;
+  const body = await c.req.json().catch(() => null);
+  const parsed = ImessageIngestSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const d = parsed.data;
+  const result = await handleImessageIngest(
+    userId,
+    {
+      id: d.messageId,
+      date: d.date ?? new Date().toISOString(),
+      from: d.from,
+      text: d.text,
+      attachments: d.attachments,
+    },
+    { force: d.force ?? false },
+  );
+
+  if (!result.ingested) {
+    return c.json({
+      caseId: null,
+      created: false,
+      ingested: false,
+      reason: "message did not match insurer/denial keywords (pass force=true to override)",
+    });
+  }
+  return c.json({ caseId: result.caseId, created: result.created, ingested: true });
+});
+
+// Demo-only iMessage preview: returns a deterministic set of denial-ish
+// inbound messages so the UI's "Forwarded to Overturn" feed always has
+// content to show, even without a live openclaw imessage channel.
+app.get("/api/demo/imessage/preview", async (c) => {
+  const userId = getUser(c).id;
+
+  const demoMessages = [
+    {
+      id: "imessage_demo_msg_001",
+      from: "+18005551099",
+      date: "2026-04-16T14:02:11Z",
+      text:
+        "Fwd: Your prior authorization request for Humira (adalimumab) 40mg has been DENIED by UnitedHealthcare. Reason: step therapy required per policy UM.2024.018.",
+    },
+    {
+      id: "imessage_demo_msg_002",
+      from: "member.svc@anthem.com",
+      date: "2026-04-17T09:41:00Z",
+      text:
+        "Explanation of Benefits: claim 2026-ANTH-44912 for outpatient MRI billed $4,200 was denied as not medically necessary. You have 180 days to appeal.",
+    },
+    {
+      id: "imessage_demo_msg_003",
+      from: "+12125550188",
+      date: "2026-04-17T20:08:55Z",
+      text:
+        "Hey — just forwarded you my ER bill. Got charged $3,994 by an out-of-network physician at an in-network ER, can you appeal it?",
+    },
+  ];
+
+  const existing = await sql<{ source_external_id: string }[]>`
+    SELECT source_external_id FROM cases
+    WHERE user_id = ${userId}
+      AND source_external_id IS NOT NULL
+  `;
+  const seen = new Set(existing.map((r) => r.source_external_id));
+  const fresh = demoMessages.filter((m) => !seen.has(`imessage:${m.id}`));
+
+  return c.json({ messages: fresh });
 });
 
 // Demo-only Knot preview: if Knot API key is missing or user has no
