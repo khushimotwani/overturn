@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   api,
   caseTypeLabel,
+  caseTitle,
   formatCurrency,
   type Case,
   type CaseEvent,
@@ -20,17 +21,6 @@ interface Props {
   caseData: Case;
   onClose: () => void;
   onChange: () => void;
-}
-
-function caseTitle(c: Case): string {
-  const name = c.classification?.insurer;
-  if (name && name.toLowerCase() !== "unknown") return name;
-  const firstLine = (c.adverse_action_doc ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l.length > 4 && !/^dear\b/i.test(l));
-  if (firstLine) return firstLine.slice(0, 48);
-  return "Awaiting classification";
 }
 
 export function CaseDetail({ caseData: c, onClose, onChange }: Props) {

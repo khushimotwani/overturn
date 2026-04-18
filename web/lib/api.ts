@@ -213,9 +213,22 @@ export function isTerminal(status: string): boolean {
 
 export function formatCurrency(n: number | null | undefined, fraction = 0): string {
   if (n == null) return "—";
-  return Number(n).toLocaleString(undefined, {
+  const num = Number(n);
+  if (!Number.isFinite(num)) return "—";
+  return num.toLocaleString(undefined, {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: fraction,
   });
+}
+
+export function caseTitle(c: Case): string {
+  const name = c.classification?.insurer;
+  if (name && name.toLowerCase() !== "unknown") return name;
+  const firstLine = (c.adverse_action_doc ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.length > 4 && !/^dear\b/i.test(l));
+  if (firstLine) return firstLine.slice(0, 48);
+  return "Awaiting classification";
 }
