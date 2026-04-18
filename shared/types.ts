@@ -101,11 +101,24 @@ export const PrecedentSchema = z.object({
 });
 export type Precedent = z.infer<typeof PrecedentSchema>;
 
+export const ClinicalTrialSchema = z.object({
+  nctId: z.string(),
+  title: z.string(),
+  status: z.string(),
+  phase: z.string().optional(),
+  conditions: z.array(z.string()),
+  interventions: z.array(z.string()),
+  briefSummary: z.string().optional(),
+  url: z.string(),
+});
+export type ClinicalTrial = z.infer<typeof ClinicalTrialSchema>;
+
 export const ResearchResultSchema = z.object({
   precedents: z.array(PrecedentSchema),
   relevantPolicyClauses: z.array(z.string()),
   medicalPolicyBulletin: z.string().optional(),
   legalArguments: z.array(z.string()),
+  supportingTrials: z.array(ClinicalTrialSchema).optional(),
 });
 export type ResearchResult = z.infer<typeof ResearchResultSchema>;
 

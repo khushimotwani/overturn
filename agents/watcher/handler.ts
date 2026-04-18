@@ -1,12 +1,24 @@
 import { sql } from "../../shared/db";
 import { publishEvent } from "../../shared/events";
+import {
+  exchangeGmailCode,
+  fetchGmailMessage,
+  getGmailAuthUrl,
+  listRecentInsurerMessageIds,
+  looksLikeDenial,
+  type GmailCredentials,
+} from "../../shared/gmail";
+import {
+  formatAsIngestText,
+  isLikelySurpriseBill,
+  listTransactions,
+} from "../../shared/knot";
 import { createLogger } from "../../shared/logger";
 import type { AdverseActionCandidate } from "../../shared/types";
 import { AdverseActionCandidateSchema } from "../../shared/types";
 
 const log = createLogger("watcher");
 
-// Known insurer email domains
 const INSURER_DOMAINS = [
   "anthem.com",
   "uhc.com",
@@ -20,45 +32,77 @@ const INSURER_DOMAINS = [
   "molina.com",
   "evicore.com",
   "optum.com",
+  "caremark.com",
+  "express-scripts.com",
 ];
 
 interface ManualIngestInput {
   userId: string;
   rawText: string;
   source?: string;
+  sourceExternalId?: string;
 }
 
-export async function handleManualIngest(
-  input: ManualIngestInput,
-): Promise<{ caseId: string; status: string }> {
-  const candidate: AdverseActionCandidate = {
-    source: (input.source as "gmail" | "usps" | "knot") ?? "gmail",
-    rawText: input.rawText,
-    receivedAt: new Date().toISOString(),
-  };
+async function createCaseWithDedup(input: {
+  userId: string;
+  rawText: string;
+  source: "gmail" | "usps" | "knot";
+  sourceExternalId?: string;
+  senderDomain?: string;
+  caseType?: "claim_denial" | "prior_auth_rejection" | "surprise_bill";
+}): Promise<{ caseId: string; created: boolean }> {
+  const caseType = input.caseType ?? "claim_denial";
 
-  AdverseActionCandidateSchema.parse(candidate);
+  if (input.sourceExternalId) {
+    const [existing] = await sql`
+      SELECT id FROM cases
+      WHERE user_id = ${input.userId} AND source_external_id = ${input.sourceExternalId}
+      LIMIT 1
+    `;
+    if (existing) {
+      return { caseId: existing.id as string, created: false };
+    }
+  }
 
-  // Create case in detected state
   const [newCase] = await sql`
-    INSERT INTO cases (user_id, type, status, adverse_action_doc)
-    VALUES (${input.userId}, 'claim_denial', 'detected', ${input.rawText})
+    INSERT INTO cases (user_id, type, status, adverse_action_doc, source_external_id)
+    VALUES (${input.userId}, ${caseType}, 'detected', ${input.rawText}, ${input.sourceExternalId ?? null})
     RETURNING id
   `;
 
   const caseId = newCase!.id as string;
 
-  // Log event
+  const candidate: AdverseActionCandidate = {
+    source: input.source,
+    rawText: input.rawText,
+    senderDomain: input.senderDomain,
+    receivedAt: new Date().toISOString(),
+  };
+  AdverseActionCandidateSchema.parse(candidate);
+
   await sql`
     INSERT INTO events (case_id, agent_name, event_type, payload)
     VALUES (${caseId}, 'watcher', 'adverse_action_detected', ${JSON.stringify(candidate)})
   `;
 
-  // Publish for classifier
   await publishEvent("adverse_action.detected", {
     caseId,
     userId: input.userId,
     candidate,
+  });
+
+  return { caseId, created: true };
+}
+
+export async function handleManualIngest(
+  input: ManualIngestInput,
+): Promise<{ caseId: string; status: string }> {
+  const source = (input.source as "gmail" | "usps" | "knot") ?? "gmail";
+  const { caseId } = await createCaseWithDedup({
+    userId: input.userId,
+    rawText: input.rawText,
+    source,
+    sourceExternalId: input.sourceExternalId,
   });
 
   log.info("Manual ingest processed", { caseId });
@@ -66,15 +110,136 @@ export async function handleManualIngest(
   return { caseId, status: "detected" };
 }
 
-export async function handleGmailCheck(): Promise<Array<{ caseId: string }>> {
-  // TODO: Implement Gmail API polling
-  // 1. Fetch recent emails from insurer domains
-  // 2. Filter for denial/EOB keywords
-  // 3. Extract text + attachments
-  // 4. Create cases and publish events
+// ── Gmail OAuth + polling ──
 
-  log.info("Gmail check triggered — not yet implemented");
-  return [];
+export function handleGmailAuthUrl(userId: string): { url: string } {
+  return { url: getGmailAuthUrl(userId) };
+}
+
+export async function handleGmailCallback(input: {
+  userId: string;
+  code: string;
+}): Promise<{ userId: string; connected: true }> {
+  const creds = await exchangeGmailCode(input.code);
+
+  await sql`
+    UPDATE users
+    SET gmail_credentials = ${JSON.stringify(creds)}::jsonb,
+        updated_at = NOW()
+    WHERE id = ${input.userId}
+  `;
+
+  log.info("Gmail OAuth credentials stored", { userId: input.userId });
+  return { userId: input.userId, connected: true };
+}
+
+export async function handleGmailCheck(
+  userId?: string,
+): Promise<Array<{ caseId: string; messageId: string; created: boolean }>> {
+  const users = userId
+    ? await sql`SELECT id, gmail_credentials, gmail_last_polled_at FROM users WHERE id = ${userId} AND gmail_credentials IS NOT NULL`
+    : await sql`SELECT id, gmail_credentials, gmail_last_polled_at FROM users WHERE gmail_credentials IS NOT NULL`;
+
+  const created: Array<{ caseId: string; messageId: string; created: boolean }> = [];
+
+  for (const u of users) {
+    const creds = u.gmail_credentials as GmailCredentials;
+    const lastPolled = u.gmail_last_polled_at as Date | null;
+    const sinceUnix = lastPolled ? Math.floor(lastPolled.getTime() / 1000) : undefined;
+
+    let ids: string[] = [];
+    try {
+      ids = await listRecentInsurerMessageIds(creds, sinceUnix);
+    } catch (err) {
+      log.error("Gmail list failed", { userId: u.id, error: String(err) });
+      continue;
+    }
+
+    for (const id of ids) {
+      try {
+        const msg = await fetchGmailMessage(creds, id);
+        if (!msg) continue;
+        if (!INSURER_DOMAINS.some((d) => msg.senderDomain.endsWith(d))) continue;
+        if (!looksLikeDenial(msg)) continue;
+
+        const text = `From: ${msg.from}\nSubject: ${msg.subject}\nReceived: ${msg.receivedAt}\n\n${msg.plainText}`;
+        const result = await createCaseWithDedup({
+          userId: u.id as string,
+          rawText: text,
+          source: "gmail",
+          sourceExternalId: `gmail:${msg.id}`,
+          senderDomain: msg.senderDomain,
+        });
+        if (result.created) {
+          created.push({ caseId: result.caseId, messageId: msg.id, created: true });
+        }
+      } catch (err) {
+        log.warn("Gmail message fetch failed", { messageId: id, error: String(err) });
+      }
+    }
+
+    await sql`UPDATE users SET gmail_last_polled_at = NOW() WHERE id = ${u.id}`;
+  }
+
+  log.info("Gmail poll complete", { usersChecked: users.length, created: created.length });
+  return created;
+}
+
+// ── Knot transaction polling ──
+
+export async function handleKnotCheck(
+  userId?: string,
+): Promise<Array<{ caseId: string; transactionId: string; amount: number }>> {
+  const users = userId
+    ? await sql`SELECT id, knot_user_id, knot_last_transaction_at FROM users WHERE id = ${userId} AND knot_user_id IS NOT NULL`
+    : await sql`SELECT id, knot_user_id, knot_last_transaction_at FROM users WHERE knot_user_id IS NOT NULL`;
+
+  const created: Array<{ caseId: string; transactionId: string; amount: number }> = [];
+
+  for (const u of users) {
+    const knotUserId = u.knot_user_id as string;
+    const lastAt = u.knot_last_transaction_at as Date | null;
+
+    let txs;
+    try {
+      txs = await listTransactions(knotUserId, lastAt?.toISOString());
+    } catch (err) {
+      log.error("Knot list failed", { userId: u.id, error: String(err) });
+      continue;
+    }
+
+    let maxDate = lastAt ? lastAt.getTime() : 0;
+
+    for (const tx of txs) {
+      const txTime = new Date(tx.date).getTime();
+      if (!Number.isNaN(txTime) && txTime > maxDate) maxDate = txTime;
+
+      if (!isLikelySurpriseBill(tx)) continue;
+
+      const result = await createCaseWithDedup({
+        userId: u.id as string,
+        rawText: formatAsIngestText(tx),
+        source: "knot",
+        sourceExternalId: `knot:${tx.id}`,
+        caseType: "surprise_bill",
+      });
+
+      if (result.created) {
+        created.push({ caseId: result.caseId, transactionId: tx.id, amount: tx.amount });
+      }
+    }
+
+    if (maxDate > 0) {
+      await sql`
+        UPDATE users
+        SET knot_last_transaction_at = ${new Date(maxDate).toISOString()}::timestamptz
+        WHERE id = ${u.id}
+      `;
+    }
+  }
+
+  log.info("Knot poll complete", { usersChecked: users.length, created: created.length });
+  return created;
 }
 
 export function isInsurerDomain(domain: string): boolean {
