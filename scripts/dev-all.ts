@@ -10,7 +10,7 @@ const AGENTS = [
   { name: "escalator", port: 3006 },
 ];
 
-const procs = AGENTS.map(({ name }) => {
+const agentProcs = AGENTS.map(({ name }) => {
   console.log(`▶ starting ${name}`);
   return spawn({
     cmd: ["bun", "run", "--watch", `agents/${name}/index.ts`],
@@ -20,8 +20,24 @@ const procs = AGENTS.map(({ name }) => {
   });
 });
 
+const includeWeb = !process.argv.includes("--no-web");
+const webProc = includeWeb
+  ? (() => {
+      console.log(`▶ starting web (Next.js)`);
+      return spawn({
+        cmd: ["bun", "run", "dev"],
+        cwd: "web",
+        stdout: "inherit",
+        stderr: "inherit",
+        env: { ...process.env },
+      });
+    })()
+  : null;
+
+const procs = webProc ? [...agentProcs, webProc] : agentProcs;
+
 const shutdown = () => {
-  console.log("\n▣ shutting down all agents");
+  console.log("\n▣ shutting down");
   for (const p of procs) p.kill();
   process.exit(0);
 };
@@ -30,3 +46,4 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
 await Promise.all(procs.map((p) => p.exited));
+

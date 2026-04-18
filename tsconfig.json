@@ -20,6 +20,6 @@
     },
     "baseUrl": "."
   },
-  "include": ["**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["agents/**/*.ts", "shared/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "seed/**/*.ts"],
+  "exclude": ["node_modules", "dist", "web", "frontend"]
 }
