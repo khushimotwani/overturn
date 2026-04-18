@@ -8,6 +8,10 @@ import { embedText, toPgVector } from "../../shared/embed";
 import { publishEvent } from "../../shared/events";
 import { complete } from "../../shared/llm";
 import { createLogger } from "../../shared/logger";
+import {
+  bulletinsAsPolicyClauses,
+  findBulletins,
+} from "../../shared/policy-bulletins";
 import { researcherPrompt } from "../../shared/prompts/researcher";
 import type {
   Classification,
@@ -42,11 +46,24 @@ export async function handleResearch(
   const rawText = (caseRow.adverse_action_doc as string | null) ?? "";
   const supportingTrials = await gatherSupportingTrials(classification, rawText);
 
+  // Match insurer clinical-policy bulletins cited by the denial and feed them
+  // into the prompt alongside precedent language. This gives the LLM the
+  // insurer's own written criteria to quote against them.
+  const matchedBulletins = findBulletins({
+    insurer: classification.insurer,
+    denialReason: classification.denialReason,
+    procedureCode: classification.procedureCode,
+    diagnosisCode: classification.diagnosisCode,
+    rawText,
+  });
+  const bulletinClauses = bulletinsAsPolicyClauses(matchedBulletins);
+  const precedentClauses = precedents.map((p) => p.reasoning);
+
   // Use LLM to synthesize legal arguments
   const llmResult = await complete({
     prompt: researcherPrompt(
       classification,
-      precedents.map((p) => p.reasoning),
+      [...bulletinClauses, ...precedentClauses],
       supportingTrials,
     ),
     model: "k2-think-v2",
@@ -54,14 +71,17 @@ export async function handleResearch(
   });
 
   let legalArguments: string[] = [];
-  let relevantPolicyClauses: string[] = [];
-  let medicalPolicyBulletin: string | undefined;
+  let relevantPolicyClauses: string[] = bulletinClauses;
+  let medicalPolicyBulletin: string | undefined =
+    matchedBulletins[0]?.id;
 
   try {
     const parsed = JSON.parse(llmResult.rawText);
     legalArguments = parsed.legalArguments ?? [];
-    relevantPolicyClauses = parsed.relevantPolicyClauses ?? [];
-    medicalPolicyBulletin = parsed.medicalPolicyBulletin ?? undefined;
+    if (Array.isArray(parsed.relevantPolicyClauses) && parsed.relevantPolicyClauses.length > 0) {
+      relevantPolicyClauses = parsed.relevantPolicyClauses;
+    }
+    medicalPolicyBulletin = parsed.medicalPolicyBulletin ?? medicalPolicyBulletin;
   } catch {
     legalArguments = [llmResult.rawText];
   }
@@ -88,6 +108,7 @@ export async function handleResearch(
       precedentCount: precedents.length,
       argumentCount: legalArguments.length,
       trialCount: supportingTrials.length,
+      bulletinCount: matchedBulletins.length,
     })})
   `;
 

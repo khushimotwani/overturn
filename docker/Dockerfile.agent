@@ -1,25 +1,26 @@
 FROM oven/bun:1 AS base
 WORKDIR /app
 
-# Install dependencies
-COPY package.json bun.lockb* ./
-RUN bun install --frozen-lockfile --production
-
-# Copy shared code
-COPY shared/ ./shared/
-
-# Copy agent code (set via build arg)
 ARG AGENT_NAME
-COPY agents/${AGENT_NAME}/ ./agents/${AGENT_NAME}/
-
-# Set environment
+ARG PORT
+ENV AGENT_NAME=${AGENT_NAME}
+ENV PORT=${PORT}
 ENV NODE_ENV=production
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:${PORT}/health || exit 1
+# bun.lock is canonical in newer Bun; bun.lockb is legacy. Accept either.
+COPY package.json bun.lock* bun.lockb* ./
+RUN bun install --frozen-lockfile --production || bun install --production
 
-ARG PORT
+# Copy shared code + every agent directory. CMD picks the right entrypoint
+# at runtime via $AGENT_NAME so one image template serves all 7 services.
+COPY shared/ ./shared/
+COPY agents/ ./agents/
+COPY tsconfig.json ./
+
 EXPOSE ${PORT}
 
-CMD ["bun", "run", "agents/${AGENT_NAME}/index.ts"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD bun -e "fetch('http://localhost:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Shell form so ${AGENT_NAME} expands at container start.
+CMD bun run agents/${AGENT_NAME}/index.ts

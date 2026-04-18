@@ -39,11 +39,16 @@ export async function handleDraft(
 
   const appealText = result.rawText;
 
-  // Update case
+  // Gateway serves this as a printable HTML page (/api/cases/:id/appeal.html).
+  // Storing a relative path keeps it cors-safe for the Vite dev proxy and the
+  // production bundle alike.
+  const appealUrl = `/api/cases/${caseId}/appeal.html`;
+
   await sql`
     UPDATE cases SET
       status = 'pending_approval',
-      drafted_appeal_text = ${appealText}
+      drafted_appeal_text = ${appealText},
+      drafted_appeal_url = ${appealUrl}
     WHERE id = ${caseId}
   `;
 
@@ -59,7 +64,7 @@ export async function handleDraft(
   await publishEvent("case.drafted", {
     caseId,
     appealText,
-    appealUrl: null,
+    appealUrl,
   });
 
   log.info("Draft complete", { caseId, length: appealText.length });

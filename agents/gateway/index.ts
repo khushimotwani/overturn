@@ -83,6 +83,69 @@ app.get("/api/stats", async (c) => {
   return c.json({ stats });
 });
 
+// ── Drafted appeal (printable HTML — browser Print → PDF) ──
+app.get("/api/cases/:id/appeal.html", async (c) => {
+  const { id } = c.req.param();
+  const [caseRow] = await sql`
+    SELECT id, drafted_appeal_text, classification, created_at
+    FROM cases WHERE id = ${id}
+  `;
+  if (!caseRow) return c.text("Case not found", 404);
+  if (!caseRow.drafted_appeal_text) {
+    return c.text("This case has no drafted appeal yet.", 404);
+  }
+
+  const text = caseRow.drafted_appeal_text as string;
+  const classification = (caseRow.classification ?? {}) as {
+    insurer?: string;
+    denialReason?: string;
+  };
+  const insurer = classification.insurer ?? "Insurer";
+  const denialReason = classification.denialReason ?? "";
+  const created = new Date(caseRow.created_at as string).toLocaleDateString();
+
+  const escape = (s: string) =>
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Appeal Letter — ${escape(insurer)}</title>
+<style>
+  @page { size: Letter; margin: 1in; }
+  body { font-family: Georgia, "Times New Roman", serif; font-size: 11.5pt; line-height: 1.55; color: #111; max-width: 6.5in; margin: 0.5in auto; }
+  header { border-bottom: 1px solid #ccc; padding-bottom: 12px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: baseline; }
+  header .brand { font-weight: 700; letter-spacing: 0.02em; }
+  header .meta { font-size: 10pt; color: #555; }
+  .subject { background: #f7f7f7; border-left: 3px solid #555; padding: 10px 14px; margin-bottom: 22px; font-size: 10.5pt; }
+  pre.body { white-space: pre-wrap; font-family: Georgia, "Times New Roman", serif; font-size: 11.5pt; line-height: 1.55; margin: 0; }
+  .toolbar { position: fixed; top: 12px; right: 12px; display: flex; gap: 8px; }
+  .toolbar button { font: inherit; font-size: 10pt; padding: 6px 12px; border: 1px solid #888; background: #fff; border-radius: 4px; cursor: pointer; }
+  .toolbar button.primary { background: #111; color: #fff; border-color: #111; }
+  @media print { .toolbar { display: none; } body { margin: 0; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button onclick="window.print()" class="primary">Print / Save as PDF</button>
+</div>
+<header>
+  <div class="brand">OVERTURN · Formal Appeal</div>
+  <div class="meta">Case ${escape(id.slice(0, 8))} · Drafted ${escape(created)}</div>
+</header>
+<div class="subject">
+  <strong>Re:</strong> Appeal of adverse determination by ${escape(insurer)}${
+    denialReason ? ` — "${escape(denialReason)}"` : ""
+  }
+</div>
+<pre class="body">${escape(text)}</pre>
+</body>
+</html>`;
+
+  return c.html(html);
+});
+
 // ── Events timeline ──
 app.get("/api/cases/:id/events", async (c) => {
   const { id } = c.req.param();
@@ -102,6 +165,7 @@ const IngestSchema = z.object({
   userId: z.string().uuid(),
   rawText: z.string().min(10),
   source: z.enum(["gmail", "usps", "knot", "manual"]).optional(),
+  sourceExternalId: z.string().min(1).optional(),
 });
 
 app.post("/api/ingest", async (c) => {
@@ -113,6 +177,7 @@ app.post("/api/ingest", async (c) => {
     userId: parsed.data.userId,
     rawText: parsed.data.rawText,
     source: parsed.data.source === "manual" ? "gmail" : parsed.data.source,
+    sourceExternalId: parsed.data.sourceExternalId,
   });
 
   return c.json(result);
@@ -161,6 +226,52 @@ app.post("/api/watchers/knot/poll", async (c) => {
     log.error("Knot poll failed", { error: String(err) });
     return c.json({ error: String(err) }, 500);
   }
+});
+
+// Demo-only Knot preview: if Knot API key is missing or user has no
+// knot_user_id, synthesize a deterministic set of flagged medical charges
+// so the "Flagged card charges" panel always has something to render.
+app.get("/api/demo/knot/preview", async (c) => {
+  const userId = c.req.query("userId");
+  if (!userId) return c.json({ error: "userId query param required" }, 400);
+
+  const demoTransactions = [
+    {
+      id: "knot_demo_tx_001",
+      merchant: "Central Valley Emergency Physicians",
+      date: "2026-02-14",
+      amount: 3994,
+      mcc: "8011",
+      flaggedReason: "OON physician at in-network ER (No Surprises Act)",
+    },
+    {
+      id: "knot_demo_tx_002",
+      merchant: "Pathology Associates LLC",
+      date: "2026-03-02",
+      amount: 612,
+      mcc: "8071",
+      flaggedReason: "Lab billed out-of-network at in-network hospital",
+    },
+    {
+      id: "knot_demo_tx_003",
+      merchant: "MedExpress Urgent Care",
+      date: "2026-03-18",
+      amount: 418,
+      mcc: "8099",
+      flaggedReason: "Charge exceeds plan allowed amount for urgent care",
+    },
+  ];
+
+  // Filter out transactions already ingested as cases for this user.
+  const existing = await sql<{ source_external_id: string }[]>`
+    SELECT source_external_id FROM cases
+    WHERE user_id = ${userId}
+      AND source_external_id IS NOT NULL
+  `;
+  const seen = new Set(existing.map((r) => r.source_external_id));
+  const fresh = demoTransactions.filter((t) => !seen.has(`knot:${t.id}`));
+
+  return c.json({ transactions: fresh });
 });
 
 // One-shot: classify → research → draft. Submission stays user-gated.

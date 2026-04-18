@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, type Case, type Stats } from "./api";
+import { api, caseTypeLabel, type Case, type Stats } from "./api";
 import { Dashboard } from "./components/Dashboard";
 import { CaseDetail } from "./components/CaseDetail";
 import { IngestPanel } from "./components/IngestPanel";
+import { KnotPanel } from "./components/KnotPanel";
+import { CaseTypeIcon } from "./components/CaseTypeIcon";
+import { PipelineStatus } from "./components/PipelineStatus";
 
 const DEMO_USER_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -50,9 +53,7 @@ export function App() {
               <p className="text-xs text-slate-500">Healthcare denial litigator</p>
             </div>
           </div>
-          <div className="text-xs text-slate-500">
-            demo@overturn.ai
-          </div>
+          <div className="text-xs text-slate-500">demo@overturn.ai</div>
         </div>
       </header>
 
@@ -60,6 +61,7 @@ export function App() {
         <div className="col-span-12 lg:col-span-8 space-y-6">
           <Dashboard stats={stats} loading={loading} />
           <IngestPanel userId={DEMO_USER_ID} onIngested={refresh} />
+          <KnotPanel userId={DEMO_USER_ID} onIngested={refresh} />
           <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <header className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm font-semibold">Active cases</h2>
@@ -75,21 +77,27 @@ export function App() {
                 <li
                   key={c.id}
                   onClick={() => setSelectedId(c.id)}
-                  className={`px-5 py-3 cursor-pointer hover:bg-slate-50 ${selectedId === c.id ? "bg-brand-50" : ""}`}
+                  className={`px-5 py-3 cursor-pointer transition-colors hover:bg-slate-50 ${
+                    selectedId === c.id ? "bg-brand-50" : ""
+                  }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <CaseTypeIcon type={c.type} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <StatusBadge status={c.status} />
                         <span className="text-sm font-medium truncate">
-                          {c.classification?.insurer ?? "Unknown insurer"} — {c.type.replace(/_/g, " ")}
+                          {c.classification?.insurer ?? "Unknown insurer"} ·{" "}
+                          {caseTypeLabel(c.type)}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-1 truncate">
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
                         {c.classification?.denialReason ?? c.adverse_action_doc.slice(0, 100)}
                       </p>
+                      <div className="mt-2">
+                        <PipelineStatus status={c.status} />
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-400 whitespace-nowrap ml-4">
+                    <div className="text-xs text-slate-400 whitespace-nowrap ml-2 flex-shrink-0">
                       {new Date(c.created_at).toLocaleDateString()}
                     </div>
                   </div>
@@ -110,14 +118,15 @@ export function App() {
             <aside className="bg-white rounded-xl border border-slate-200 p-5 sticky top-6">
               <h3 className="text-sm font-semibold mb-2">Select a case</h3>
               <p className="text-xs text-slate-500">
-                Click any case on the left to view classification, precedents, and the drafted appeal.
+                Click any case on the left to view classification, precedents, clinical trials, and the
+                drafted appeal.
               </p>
               <div className="mt-5 space-y-2 text-xs text-slate-600">
                 <p className="font-medium">How Overturn works:</p>
                 <ol className="list-decimal list-inside space-y-1 text-slate-500">
-                  <li>Watcher ingests denial letter</li>
+                  <li>Watcher ingests denial letter (Gmail / Knot / upload)</li>
                   <li>Classifier picks legal framework</li>
-                  <li>Researcher pulls precedents</li>
+                  <li>Researcher pulls precedents + clinical trials</li>
                   <li>Drafter writes formal appeal</li>
                   <li>You approve → Submitter files</li>
                   <li>Escalator tracks deadlines</li>
@@ -134,21 +143,5 @@ export function App() {
         </div>
       )}
     </div>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const color =
-    status === "submitted" || status === "drafted" || status === "pending_approval"
-      ? "bg-amber-100 text-amber-800"
-      : status === "resolved_won" || status === "resolved_partial"
-        ? "bg-emerald-100 text-emerald-800"
-        : status === "escalated" || status === "escalating"
-          ? "bg-orange-100 text-orange-800"
-          : "bg-slate-100 text-slate-700";
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${color}`}>
-      {status.replace(/_/g, " ")}
-    </span>
   );
 }
