@@ -4,7 +4,6 @@ import { useState, type DragEvent } from "react";
 import { api } from "@/lib/api";
 
 interface Props {
-  userId: string;
   onIngested: () => void;
 }
 
@@ -71,7 +70,7 @@ const ACCENT_CHIP: Record<string, string> = {
   plum: "bg-plum-50 text-plum-600 ring-plum-100",
 };
 
-export function IngestPanel({ userId, onIngested }: Props) {
+export function IngestPanel({ onIngested }: Props) {
   const [sample, setSample] = useState<SampleKey>("claim_denial");
   const [text, setText] = useState<string>(SAMPLES.claim_denial.text);
   const [busy, setBusy] = useState(false);
@@ -89,7 +88,7 @@ export function IngestPanel({ userId, onIngested }: Props) {
     setBusy(true);
     setMessage(null);
     try {
-      const { caseId } = await api.ingest(userId, text);
+      const { caseId } = await api.ingest(text);
       setMessage(`Ingested ${caseId.slice(0, 8)}. Running pipeline…`);
       try {
         await api.processCase(caseId);
@@ -114,17 +113,18 @@ export function IngestPanel({ userId, onIngested }: Props) {
   }
 
   async function handleFile(file: File) {
-    const isPdf =
-      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-    const isText =
-      (file.type && file.type.startsWith("text/")) ||
-      file.name.toLowerCase().endsWith(".txt");
+    const name = file.name.toLowerCase();
+    const isPdf = file.type === "application/pdf" || name.endsWith(".pdf");
+    const isImage =
+      (file.type && file.type.startsWith("image/")) ||
+      /\.(png|jpe?g|webp|gif|heic)$/i.test(name);
+    const isText = (file.type && file.type.startsWith("text/")) || name.endsWith(".txt");
 
     if (isPdf) {
       setBusy(true);
       setMessage(`Extracting ${file.name}…`);
       try {
-        const r = await api.ingestPdf(userId, file);
+        const r = await api.ingestPdf(file);
         setMessage(`Ingested ${r.caseId.slice(0, 8)} from ${r.filename} (${r.chars.toLocaleString()} chars). Running pipeline…`);
         try {
           await api.processCase(r.caseId);
@@ -141,8 +141,31 @@ export function IngestPanel({ userId, onIngested }: Props) {
       return;
     }
 
+    if (isImage) {
+      setBusy(true);
+      setMessage(`OCRing ${file.name} (vision)…`);
+      try {
+        const r = await api.ingestUsps(file);
+        setMessage(
+          `OCR'd ${r.caseId.slice(0, 8)} from ${r.filename} (${r.chars.toLocaleString()} chars). Running pipeline…`,
+        );
+        try {
+          await api.processCase(r.caseId);
+          setMessage(`Pipeline complete for ${r.caseId.slice(0, 8)}.`);
+        } catch (e) {
+          setMessage(`Ingested ${r.caseId.slice(0, 8)}. Pipeline halted: ${String(e)}`);
+        }
+        onIngested();
+      } catch (e) {
+        setMessage(`Image OCR failed: ${String(e)}`);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (!isText) {
-      setMessage(`Unsupported file — drop a .txt or .pdf. Got ${file.type || file.name}.`);
+      setMessage(`Unsupported file — drop a .txt, .pdf, or image. Got ${file.type || file.name}.`);
       return;
     }
     const contents = await file.text();
@@ -173,7 +196,7 @@ export function IngestPanel({ userId, onIngested }: Props) {
             <span className="chip bg-ink-100 text-ink-600">paste · drop · email</span>
           </div>
           <p className="text-xs text-ink-500">
-            Pick a sample, or drop a <span className="kbd">.txt</span> / <span className="kbd">.pdf</span> — our watcher hands it to the agent swarm.
+            Pick a sample, or drop a <span className="kbd">.txt</span> / <span className="kbd">.pdf</span> / <span className="kbd">image</span> — our watcher hands it to the agent swarm.
           </p>
         </div>
         <div className="flex gap-1 flex-wrap justify-end">

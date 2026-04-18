@@ -1,8 +1,29 @@
-import { formatCurrency, type Stats } from "@/lib/api";
+import { formatCurrency, type Case, type Stats } from "@/lib/api";
 
 interface Props {
   stats: Stats | null;
   loading: boolean;
+  cases?: Case[];
+}
+
+function daysUntil(iso: string | null): number | null {
+  if (!iso) return null;
+  const d = new Date(iso).getTime();
+  if (!Number.isFinite(d)) return null;
+  return Math.ceil((d - Date.now()) / 86400000);
+}
+
+function nextDeadline(cases: Case[] | undefined): { id: string; days: number; label: string } | null {
+  if (!cases) return null;
+  let best: { id: string; days: number; label: string } | null = null;
+  for (const c of cases) {
+    if (c.status === "resolved_won" || c.status === "resolved_lost" || c.status === "resolved_partial" || c.status === "cancelled") continue;
+    const days = daysUntil(c.deadline);
+    if (days == null) continue;
+    const label = c.classification?.insurer ?? c.id.slice(0, 8);
+    if (!best || days < best.days) best = { id: c.id, days, label };
+  }
+  return best;
 }
 
 function resolved(stats: Stats | null): number {
@@ -17,9 +38,10 @@ function winRate(stats: Stats | null): number {
   return Math.round((Number(stats.won) / r) * 100);
 }
 
-export function Hero({ stats, loading }: Props) {
+export function Hero({ stats, loading, cases }: Props) {
   const recovered = stats ? Number(stats.total_recovered) : 0;
   const wr = winRate(stats);
+  const deadline = nextDeadline(cases);
 
   const cards: Array<{
     label: string;
@@ -52,11 +74,20 @@ export function Hero({ stats, loading }: Props) {
       icon: "◎",
     },
     {
-      label: "Total",
-      value: stats ? String(stats.total_cases) : "—",
-      sub: "lifetime ingested",
-      accent: "from-ink-700 to-ink-500",
-      icon: "✦",
+      label: "Next deadline",
+      value: deadline
+        ? deadline.days <= 0
+          ? "overdue"
+          : `${deadline.days}d`
+        : stats
+          ? String(stats.total_cases)
+          : "—",
+      sub: deadline ? deadline.label : "lifetime ingested",
+      accent:
+        deadline && deadline.days <= 7
+          ? "from-ember-500 to-rose-500"
+          : "from-ink-700 to-ink-500",
+      icon: deadline ? "⏱" : "✦",
     },
   ];
 

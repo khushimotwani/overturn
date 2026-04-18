@@ -24,6 +24,30 @@ app.post("/escalate/:caseId", async (c) => {
 const PORT = 3006;
 log.info(`Escalator agent starting on port ${PORT}`);
 
+// Nightly-ish sweep: every 30 min poll overdue cases.
+const SWEEP_MS = Number(process.env.ESCALATOR_SWEEP_MS ?? 30 * 60 * 1000);
+let sweeping = false;
+
+async function sweep() {
+  if (sweeping) return;
+  sweeping = true;
+  try {
+    const results = await handleEscalationCheck();
+    if (results.length > 0) {
+      log.info("Nightly sweep escalated cases", { count: results.length });
+    }
+  } catch (err) {
+    log.error("Sweep failed", { error: String(err) });
+  } finally {
+    sweeping = false;
+  }
+}
+
+if (process.env.NODE_ENV !== "test") {
+  setTimeout(sweep, 30_000);
+  setInterval(sweep, SWEEP_MS);
+}
+
 export default {
   port: PORT,
   fetch: app.fetch,

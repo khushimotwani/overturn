@@ -11,16 +11,28 @@ import {
   handleKnotCheck,
   handleManualIngest,
 } from "../watcher/handler";
+import { ocrBuffer } from "../../shared/ocr";
 import { handleClassification } from "../classifier/handler";
 import { handleResearch } from "../researcher/handler";
 import { handleDraft } from "../drafter/handler";
 import { handleSubmission } from "../submitter/handler";
 import { handleForceEscalate } from "../escalator/handler";
+import {
+  RegisterSchema,
+  LoginSchema,
+  hashPassword,
+  verifyPassword,
+  issueSession,
+  clearSession,
+  loadSessionUser,
+  requireUser,
+  getUser,
+} from "../../shared/auth";
 
 const log = createLogger("gateway");
 const app = new Hono();
 
-app.use("*", cors());
+app.use("*", cors({ origin: (o) => o, credentials: true }));
 
 // ── Health ──
 app.get("/health", async (c) => {
@@ -34,11 +46,94 @@ app.get("/health", async (c) => {
   });
 });
 
+// ── Auth ──
+app.post("/api/auth/register", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = RegisterSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const emailLower = parsed.data.email.toLowerCase();
+  const [existing] = await sql`
+    SELECT id FROM users WHERE lower(email) = ${emailLower} LIMIT 1
+  `;
+  if (existing) return c.json({ error: "email already registered" }, 409);
+
+  const hash = await hashPassword(parsed.data.password);
+  const [row] = await sql`
+    INSERT INTO users (email, password_hash, display_name, last_login_at)
+    VALUES (${emailLower}, ${hash}, ${parsed.data.displayName ?? null}, now())
+    RETURNING id, email, display_name, onboarding_complete
+  `;
+  if (!row) return c.json({ error: "insert failed" }, 500);
+  issueSession(c, row.id as string);
+  return c.json(
+    {
+      user: {
+        id: row.id,
+        email: row.email,
+        displayName: row.display_name,
+        onboardingComplete: Boolean(row.onboarding_complete),
+      },
+    },
+    201,
+  );
+});
+
+app.post("/api/auth/login", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = LoginSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const emailLower = parsed.data.email.toLowerCase();
+  const [row] = await sql`
+    SELECT id, email, display_name, onboarding_complete, password_hash
+    FROM users WHERE lower(email) = ${emailLower} LIMIT 1
+  `;
+  if (!row || !row.password_hash) {
+    return c.json({ error: "invalid credentials" }, 401);
+  }
+  const ok = await verifyPassword(parsed.data.password, row.password_hash as string);
+  if (!ok) return c.json({ error: "invalid credentials" }, 401);
+
+  await sql`UPDATE users SET last_login_at = now() WHERE id = ${row.id}`;
+  issueSession(c, row.id as string);
+  return c.json({
+    user: {
+      id: row.id,
+      email: row.email,
+      displayName: row.display_name,
+      onboardingComplete: Boolean(row.onboarding_complete),
+    },
+  });
+});
+
+app.post("/api/auth/logout", (c) => {
+  clearSession(c);
+  return c.json({ ok: true });
+});
+
+app.get("/api/auth/me", async (c) => {
+  const user = await loadSessionUser(c);
+  if (!user) return c.json({ user: null });
+  return c.json({ user });
+});
+
+// ── Auth middleware: protect everything below ──
+app.use("/api/cases/*", requireUser);
+app.use("/api/cases", requireUser);
+app.use("/api/stats", requireUser);
+app.use("/api/ingest", requireUser);
+app.use("/api/ingest/pdf", requireUser);
+app.use("/api/watchers/*", requireUser);
+app.use("/api/demo/*", requireUser);
+app.use("/api/settings", requireUser);
+app.use("/api/settings/*", requireUser);
+app.use("/api/onboarding", requireUser);
+app.use("/api/onboarding/*", requireUser);
+
 // ── Cases ──
 app.get("/api/cases", async (c) => {
-  const userId = c.req.query("userId");
-  if (!userId) return c.json({ error: "userId query param required" }, 400);
-
+  const userId = getUser(c).id;
   const cases = await sql`
     SELECT * FROM cases
     WHERE user_id = ${userId}
@@ -50,8 +145,11 @@ app.get("/api/cases", async (c) => {
 
 app.get("/api/cases/:id", async (c) => {
   const { id } = c.req.param();
+  const userId = getUser(c).id;
 
-  const [caseRow] = await sql`SELECT * FROM cases WHERE id = ${id}`;
+  const [caseRow] = await sql`
+    SELECT * FROM cases WHERE id = ${id} AND user_id = ${userId}
+  `;
   if (!caseRow) return c.json({ error: "Case not found" }, 404);
 
   const events = await sql`
@@ -65,8 +163,7 @@ app.get("/api/cases/:id", async (c) => {
 
 // ── Stats ──
 app.get("/api/stats", async (c) => {
-  const userId = c.req.query("userId");
-  if (!userId) return c.json({ error: "userId query param required" }, 400);
+  const userId = getUser(c).id;
 
   const [stats] = await sql`
     SELECT
@@ -85,9 +182,10 @@ app.get("/api/stats", async (c) => {
 // ── Drafted appeal (printable HTML — browser Print → PDF) ──
 app.get("/api/cases/:id/appeal.html", async (c) => {
   const { id } = c.req.param();
+  const userId = getUser(c).id;
   const [caseRow] = await sql`
     SELECT id, drafted_appeal_text, classification, created_at
-    FROM cases WHERE id = ${id}
+    FROM cases WHERE id = ${id} AND user_id = ${userId}
   `;
   if (!caseRow) return c.text("Case not found", 404);
   if (!caseRow.drafted_appeal_text) {
@@ -148,6 +246,10 @@ app.get("/api/cases/:id/appeal.html", async (c) => {
 // ── Events timeline ──
 app.get("/api/cases/:id/events", async (c) => {
   const { id } = c.req.param();
+  const userId = getUser(c).id;
+
+  const [owned] = await sql`SELECT 1 FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!owned) return c.json({ error: "Case not found" }, 404);
 
   const events = await sql`
     SELECT * FROM events
@@ -161,19 +263,19 @@ app.get("/api/cases/:id/events", async (c) => {
 // ── Ingest + pipeline triggers ──
 
 const IngestSchema = z.object({
-  userId: z.string().uuid(),
   rawText: z.string().min(10),
   source: z.enum(["gmail", "usps", "knot", "manual"]).optional(),
   sourceExternalId: z.string().min(1).optional(),
 });
 
 app.post("/api/ingest", async (c) => {
+  const userId = getUser(c).id;
   const body = await c.req.json().catch(() => null);
   const parsed = IngestSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
 
   const result = await handleManualIngest({
-    userId: parsed.data.userId,
+    userId,
     rawText: parsed.data.rawText,
     source: parsed.data.source === "manual" ? "gmail" : parsed.data.source,
     sourceExternalId: parsed.data.sourceExternalId,
@@ -185,11 +287,10 @@ app.post("/api/ingest", async (c) => {
 // PDF upload: multipart form with `file` (application/pdf) + `userId`. Extracts
 // text server-side and hands the plain text to the same watcher ingest path.
 app.post("/api/ingest/pdf", async (c) => {
+  const userId = getUser(c).id;
   const form = await c.req.formData().catch(() => null);
   if (!form) return c.json({ error: "multipart form required" }, 400);
   const file = form.get("file");
-  const userId = String(form.get("userId") ?? "");
-  if (!userId) return c.json({ error: "userId field required" }, 400);
   if (!(file instanceof File)) return c.json({ error: "file field required" }, 400);
 
   const buf = Buffer.from(await file.arrayBuffer());
@@ -223,11 +324,181 @@ app.post("/api/ingest/pdf", async (c) => {
   return c.json({ ...result, chars: text.length, filename: file.name });
 });
 
+// USPS Informed Delivery: upload mailpiece scan (jpg/png) → vision OCR → ingest.
+app.post("/api/ingest/usps", async (c) => {
+  const userId = getUser(c).id;
+  const form = await c.req.formData().catch(() => null);
+  if (!form) return c.json({ error: "multipart form required" }, 400);
+  const file = form.get("file");
+  if (!(file instanceof File)) return c.json({ error: "file field required" }, 400);
+
+  const buf = Buffer.from(await file.arrayBuffer());
+  let text = "";
+  try {
+    text = await ocrBuffer(buf, file.name, {
+      prompt:
+        "This is a scanned letter or USPS Informed Delivery mailpiece image. Extract ALL text verbatim, preserving line breaks. Return plain text only, no commentary.",
+    });
+    text = text.trim();
+  } catch (err) {
+    log.error("USPS OCR failed", { error: String(err), name: file.name });
+    return c.json({ error: `OCR failed: ${String(err)}` }, 500);
+  }
+
+  if (text.length < 20) {
+    return c.json({ error: "OCR yielded <20 chars — image unclear?" }, 400);
+  }
+
+  const result = await handleManualIngest({
+    userId,
+    rawText: text,
+    source: "usps",
+    sourceExternalId: `usps:${file.name}:${buf.length}`,
+  });
+  return c.json({ ...result, chars: text.length, filename: file.name });
+});
+
+// ── Draft edit ──
+const DraftSchema = z.object({ text: z.string().min(40).max(30000) });
+
+app.put("/api/cases/:id/draft", async (c) => {
+  const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [owned] = await sql`SELECT 1 FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!owned) return c.json({ error: "Case not found" }, 404);
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = DraftSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  await sql`
+    UPDATE cases
+    SET drafted_appeal_text = ${parsed.data.text}, updated_at = now()
+    WHERE id = ${id}
+  `;
+  await sql`
+    INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${id}, 'user', 'draft_edited', ${JSON.stringify({
+      chars: parsed.data.text.length,
+    })})
+  `;
+  return c.json({ ok: true });
+});
+
+// ── Onboarding ──
+const OnboardingSchema = z.object({
+  policyText: z.string().optional(),
+  policyFileName: z.string().optional(),
+  connectedGmail: z.boolean().optional(),
+});
+
+app.post("/api/onboarding/complete", async (c) => {
+  const userId = getUser(c).id;
+  const body = await c.req.json().catch(() => null);
+  const parsed = OnboardingSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  await sql`
+    UPDATE users SET
+      onboarding_complete = TRUE,
+      policy_doc_text = COALESCE(${parsed.data.policyText ?? null}, policy_doc_text),
+      policy_doc_filename = COALESCE(${parsed.data.policyFileName ?? null}, policy_doc_filename)
+    WHERE id = ${userId}
+  `;
+  return c.json({ ok: true });
+});
+
+// ── Settings ──
+app.get("/api/settings", async (c) => {
+  const userId = getUser(c).id;
+  const [row] = await sql`
+    SELECT email, display_name, onboarding_complete, notification_prefs,
+           policy_doc_text, gmail_credentials, knot_user_id, last_login_at
+    FROM users WHERE id = ${userId}
+  `;
+  if (!row) return c.json({ error: "user not found" }, 404);
+
+  const policyText = (row.policy_doc_text as string | null) ?? null;
+  return c.json({
+    settings: {
+      email: row.email,
+      displayName: row.display_name,
+      onboardingComplete: Boolean(row.onboarding_complete),
+      notificationPrefs: row.notification_prefs ?? {
+        email: true,
+        approvals: true,
+        escalations: true,
+      },
+      policyDocExcerpt: policyText ? policyText.slice(0, 500) : null,
+      hasGmail: Boolean(row.gmail_credentials),
+      hasKnot: Boolean(row.knot_user_id),
+      lastLoginAt: row.last_login_at,
+    },
+  });
+});
+
+const SettingsUpdateSchema = z.object({
+  displayName: z.string().trim().min(1).max(120).optional(),
+  notificationPrefs: z
+    .object({
+      email: z.boolean(),
+      approvals: z.boolean(),
+      escalations: z.boolean(),
+    })
+    .optional(),
+  policyText: z.string().max(100_000).optional(),
+});
+
+app.put("/api/settings", async (c) => {
+  const userId = getUser(c).id;
+  const body = await c.req.json().catch(() => null);
+  const parsed = SettingsUpdateSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const d = parsed.data;
+  if (d.displayName !== undefined) {
+    await sql`UPDATE users SET display_name = ${d.displayName} WHERE id = ${userId}`;
+  }
+  if (d.notificationPrefs) {
+    await sql`
+      UPDATE users SET notification_prefs = ${sql.json(d.notificationPrefs)}
+      WHERE id = ${userId}
+    `;
+  }
+  if (d.policyText !== undefined) {
+    await sql`UPDATE users SET policy_doc_text = ${d.policyText} WHERE id = ${userId}`;
+  }
+
+  const [row] = await sql`
+    SELECT email, display_name, onboarding_complete, notification_prefs,
+           policy_doc_text, gmail_credentials, knot_user_id, last_login_at
+    FROM users WHERE id = ${userId}
+  `;
+  if (!row) return c.json({ error: "user not found" }, 404);
+  const policyText = (row.policy_doc_text as string | null) ?? null;
+  return c.json({
+    settings: {
+      email: row.email,
+      displayName: row.display_name,
+      onboardingComplete: Boolean(row.onboarding_complete),
+      notificationPrefs: row.notification_prefs ?? {
+        email: true,
+        approvals: true,
+        escalations: true,
+      },
+      policyDocExcerpt: policyText ? policyText.slice(0, 500) : null,
+      hasGmail: Boolean(row.gmail_credentials),
+      hasKnot: Boolean(row.knot_user_id),
+      lastLoginAt: row.last_login_at,
+    },
+  });
+});
+
 // ── Gmail OAuth ──
-app.get("/api/auth/gmail/url", (c) => {
-  const userId = c.req.query("userId");
-  if (!userId) return c.json({ error: "userId query param required" }, 400);
-  return c.json(handleGmailAuthUrl(userId));
+app.get("/api/auth/gmail/url", async (c) => {
+  const user = await loadSessionUser(c);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  return c.json(handleGmailAuthUrl(user.id));
 });
 
 app.get("/api/auth/gmail/callback", async (c) => {
@@ -247,7 +518,7 @@ app.get("/api/auth/gmail/callback", async (c) => {
 
 // ── Watchers ──
 app.post("/api/watchers/gmail/poll", async (c) => {
-  const userId = c.req.query("userId") ?? undefined;
+  const userId = getUser(c).id;
   try {
     const results = await handleGmailCheck(userId);
     return c.json({ processed: results.length, results });
@@ -258,7 +529,7 @@ app.post("/api/watchers/gmail/poll", async (c) => {
 });
 
 app.post("/api/watchers/knot/poll", async (c) => {
-  const userId = c.req.query("userId") ?? undefined;
+  const userId = getUser(c).id;
   try {
     const results = await handleKnotCheck(userId);
     return c.json({ processed: results.length, results });
@@ -272,8 +543,7 @@ app.post("/api/watchers/knot/poll", async (c) => {
 // knot_user_id, synthesize a deterministic set of flagged medical charges
 // so the "Flagged card charges" panel always has something to render.
 app.get("/api/demo/knot/preview", async (c) => {
-  const userId = c.req.query("userId");
-  if (!userId) return c.json({ error: "userId query param required" }, 400);
+  const userId = getUser(c).id;
 
   const demoTransactions = [
     {
@@ -317,6 +587,10 @@ app.get("/api/demo/knot/preview", async (c) => {
 // One-shot: classify → research → draft. Submission stays user-gated.
 app.post("/api/cases/:id/process", async (c) => {
   const { id } = c.req.param();
+  const userId = getUser(c).id;
+
+  const [owned] = await sql`SELECT 1 FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!owned) return c.json({ error: "Case not found" }, 404);
 
   try {
     const classified = await handleClassification(id);
@@ -340,6 +614,10 @@ const SubmitSchema = z.object({
 
 app.post("/api/cases/:id/submit", async (c) => {
   const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [owned] = await sql`SELECT 1 FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!owned) return c.json({ error: "Case not found" }, 404);
+
   const body = await c.req.json().catch(() => ({}));
   const parsed = SubmitSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
@@ -355,6 +633,9 @@ app.post("/api/cases/:id/submit", async (c) => {
 
 app.post("/api/cases/:id/escalate", async (c) => {
   const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [owned] = await sql`SELECT 1 FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!owned) return c.json({ error: "Case not found" }, 404);
 
   try {
     const result = await handleForceEscalate(id);

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { api, formatCurrency, type KnotTxPreview } from "@/lib/api";
 
 interface Props {
-  userId: string;
   onIngested: () => void;
 }
 
@@ -23,14 +22,14 @@ function txAsDenial(tx: KnotTxPreview): string {
   ].join("\n");
 }
 
-export function KnotPanel({ userId, onIngested }: Props) {
+export function KnotPanel({ onIngested }: Props) {
   const [txs, setTxs] = useState<KnotTxPreview[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
     try {
-      const rows = await api.knotPreview(userId);
+      const rows = await api.knotPreview();
       setTxs(rows);
     } catch (e) {
       setError(String(e));
@@ -41,12 +40,12 @@ export function KnotPanel({ userId, onIngested }: Props) {
     refresh();
     const t = setInterval(refresh, 8000);
     return () => clearInterval(t);
-  }, [userId]);
+  }, []);
 
   async function ingest(tx: KnotTxPreview) {
     setBusy(tx.id);
     try {
-      const { caseId } = await api.ingest(userId, txAsDenial(tx), "knot", `knot:${tx.id}`);
+      const { caseId } = await api.ingest(txAsDenial(tx), "knot", `knot:${tx.id}`);
       try {
         await api.processCase(caseId);
       } catch {

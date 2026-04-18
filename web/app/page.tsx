@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentSwarm } from "@/components/AgentSwarm";
+import { useAuth } from "@/components/AuthProvider";
 import { CaseDetail } from "@/components/CaseDetail";
 import { CaseTypeBadge } from "@/components/CaseTypeBadge";
 import { Hero } from "@/components/Hero";
@@ -10,6 +12,7 @@ import { KnotPanel } from "@/components/KnotPanel";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TopNav } from "@/components/TopNav";
 import {
+  ApiError,
   api,
   caseTitle,
   formatCurrency,
@@ -18,9 +21,6 @@ import {
   type CaseEvent,
   type Stats,
 } from "@/lib/api";
-
-// TODO(auth): replace with session user before any non-demo deployment
-const USER_ID = "00000000-0000-0000-0000-000000000001";
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -34,6 +34,9 @@ function timeAgo(iso: string): string {
 }
 
 export default function Page() {
+  const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+
   const [cases, setCases] = useState<Case[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -41,34 +44,46 @@ export default function Page() {
   const [filter, setFilter] = useState<"active" | "all" | "won" | "lost">(
     "active",
   );
+  const [query, setQuery] = useState("");
 
   const [events, setEvents] = useState<CaseEvent[]>([]);
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selected;
 
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) router.replace("/login");
+    else if (!user.onboardingComplete) router.replace("/onboarding");
+  }, [user, authLoading, router]);
+
   const refresh = useCallback(async () => {
     try {
       const sel = selectedRef.current;
       const [c, s, ev] = await Promise.all([
-        api.listCases(USER_ID),
-        api.getStats(USER_ID),
+        api.listCases(),
+        api.getStats(),
         sel ? api.listEvents(sel).catch(() => [] as CaseEvent[]) : Promise.resolve([] as CaseEvent[]),
       ]);
       setCases(c);
       setStats(s);
       if (sel && sel === selectedRef.current) setEvents(ev);
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        router.replace("/login");
+        return;
+      }
       // Pipeline / API may be warming up — leave prior state.
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
+    if (!user || !user.onboardingComplete) return;
     refresh();
     const t = setInterval(refresh, 4000);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, user]);
 
   useEffect(() => {
     if (!selected) {
@@ -84,14 +99,24 @@ export default function Page() {
   );
 
   const filtered = useMemo(() => {
-    if (filter === "all") return cases;
-    if (filter === "active") return cases.filter((c) => !isTerminal(c.status));
-    if (filter === "won")
-      return cases.filter(
+    let arr = cases;
+    if (filter === "active") arr = arr.filter((c) => !isTerminal(c.status));
+    else if (filter === "won")
+      arr = arr.filter(
         (c) => c.status === "resolved_won" || c.status === "resolved_partial",
       );
-    return cases.filter((c) => c.status === "resolved_lost");
-  }, [cases, filter]);
+    else if (filter === "lost") arr = arr.filter((c) => c.status === "resolved_lost");
+    const q = query.trim().toLowerCase();
+    if (q) {
+      arr = arr.filter((c) => {
+        const title = caseTitle(c).toLowerCase();
+        const type = c.type?.toLowerCase() ?? "";
+        const reason = c.classification?.denialReason?.toLowerCase() ?? "";
+        return title.includes(q) || type.includes(q) || reason.includes(q) || c.id.startsWith(q);
+      });
+    }
+    return arr;
+  }, [cases, filter, query]);
 
   const activeCount = cases.filter((c) => !isTerminal(c.status)).length;
 
@@ -100,12 +125,12 @@ export default function Page() {
       <TopNav active="overview" caseCount={cases.length} />
 
       <main className="mx-auto max-w-7xl px-6 py-6 space-y-6">
-        <Hero stats={stats} loading={loading} />
+        <Hero stats={stats} loading={loading} cases={cases} />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 space-y-5">
-            <IngestPanel userId={USER_ID} onIngested={refresh} />
-            <KnotPanel userId={USER_ID} onIngested={refresh} />
+            <IngestPanel onIngested={refresh} />
+            <KnotPanel onIngested={refresh} />
 
             <section className="card overflow-hidden">
               <header className="flex items-center justify-between gap-3 px-5 pt-5 pb-3">
@@ -123,7 +148,14 @@ export default function Page() {
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-1 text-[11px]">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search insurer, reason, id…"
+                    className="w-52 px-2.5 py-1 rounded-md border border-ink-200 bg-white text-ink-800 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-brand-300"
+                  />
                   {(["active", "all", "won", "lost"] as const).map((f) => (
                     <button
                       key={f}
