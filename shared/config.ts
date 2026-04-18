@@ -1,0 +1,61 @@
+import { z } from "zod";
+
+const ConfigSchema = z.object({
+  // Database
+  DATABASE_URL: z.string().url("DATABASE_URL must be a valid postgres:// URL"),
+
+  // Redis
+  REDIS_URL: z.string().url("REDIS_URL must be a valid redis:// URL"),
+
+  // K2 Think V2
+  K2_API_KEY: z.string().min(1, "K2_API_KEY is required for primary LLM"),
+  K2_API_URL: z.string().url().default("https://api.mbzuai.ae/v1"),
+
+  // Anthropic (backup)
+  ANTHROPIC_API_KEY: z.string().optional(),
+
+  // Gmail
+  GMAIL_CLIENT_ID: z.string().optional(),
+  GMAIL_CLIENT_SECRET: z.string().optional(),
+  GMAIL_REDIRECT_URI: z.string().optional(),
+
+  // Lob
+  LOB_API_KEY: z.string().optional(),
+  LOB_ENV: z.enum(["test", "live"]).default("test"),
+
+  // Phaxio
+  PHAXIO_API_KEY: z.string().optional(),
+  PHAXIO_API_SECRET: z.string().optional(),
+
+  // Knot
+  KNOT_API_KEY: z.string().optional(),
+  KNOT_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
+
+  // OpenClaw (local gateway)
+  OPENCLAW_GATEWAY_URL: z.string().default("ws://127.0.0.1:18789"),
+
+  // App
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+export type Config = z.infer<typeof ConfigSchema>;
+
+function loadConfig(): Config {
+  const result = ConfigSchema.safeParse(process.env);
+
+  if (!result.success) {
+    const errors = result.error.flatten().fieldErrors;
+    const missing = Object.entries(errors)
+      .map(([key, msgs]) => `  ${key}: ${msgs?.join(", ")}`)
+      .join("\n");
+
+    console.error(`\n❌ Invalid environment configuration:\n${missing}\n`);
+    console.error("Copy .env.example to .env and fill in the required values.\n");
+    process.exit(1);
+  }
+
+  return result.data;
+}
+
+export const config = loadConfig();

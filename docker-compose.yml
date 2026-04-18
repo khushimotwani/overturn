@@ -1,0 +1,165 @@
+services:
+  # ── Infrastructure ──
+  postgres:
+    image: pgvector/pgvector:pg17
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: overturn
+      POSTGRES_USER: overturn
+      POSTGRES_PASSWORD: overturn_dev
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./shared/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U overturn"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ── Agents ──
+  gateway:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: gateway
+        PORT: 3010
+    ports:
+      - "3010:3010"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  watcher:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: watcher
+        PORT: 3001
+    ports:
+      - "3001:3001"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  classifier:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: classifier
+        PORT: 3002
+    ports:
+      - "3002:3002"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  researcher:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: researcher
+        PORT: 3003
+    ports:
+      - "3003:3003"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  drafter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: drafter
+        PORT: 3004
+    ports:
+      - "3004:3004"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  submitter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: submitter
+        PORT: 3005
+    ports:
+      - "3005:3005"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  escalator:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: escalator
+        PORT: 3006
+    ports:
+      - "3006:3006"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

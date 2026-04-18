@@ -1,0 +1,68 @@
+import { sql } from "../../shared/db";
+import { publishEvent } from "../../shared/events";
+import { complete } from "../../shared/llm";
+import { createLogger } from "../../shared/logger";
+import { drafterPrompt } from "../../shared/prompts/drafter";
+import type { Classification, ResearchResult } from "../../shared/types";
+
+const log = createLogger("drafter");
+
+export async function handleDraft(
+  caseId: string,
+): Promise<{ caseId: string; appealText: string }> {
+  const [caseRow] = await sql`SELECT * FROM cases WHERE id = ${caseId}`;
+  if (!caseRow) {
+    throw new Error(`Case ${caseId} not found`);
+  }
+
+  const classification = caseRow.classification as Classification;
+  const research = caseRow.research as ResearchResult;
+
+  if (!classification || !research) {
+    throw new Error(`Case ${caseId} missing classification or research — run earlier agents first`);
+  }
+
+  log.info("Drafting appeal", { caseId, framework: classification.legalFramework });
+
+  await sql`UPDATE cases SET status = 'drafting' WHERE id = ${caseId}`;
+
+  const result = await complete({
+    prompt: drafterPrompt(
+      classification,
+      research.precedents,
+      research.relevantPolicyClauses,
+    ),
+    model: "k2-think-v2",
+    temperature: 0.4,
+    maxTokens: 8192,
+  });
+
+  const appealText = result.rawText;
+
+  // Update case
+  await sql`
+    UPDATE cases SET
+      status = 'pending_approval',
+      drafted_appeal_text = ${appealText}
+    WHERE id = ${caseId}
+  `;
+
+  await sql`
+    INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${caseId}, 'drafter', 'case_drafted', ${JSON.stringify({
+      model: result.model,
+      tokens: result.tokensUsed,
+      appealLength: appealText.length,
+    })})
+  `;
+
+  await publishEvent("case.drafted", {
+    caseId,
+    appealText,
+    appealUrl: null,
+  });
+
+  log.info("Draft complete", { caseId, length: appealText.length });
+
+  return { caseId, appealText };
+}

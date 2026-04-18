@@ -1,0 +1,21 @@
+MERIDIAN EMERGENCY PHYSICIANS, LLC
+123 Hospital Way, Suite 400
+Princeton, NJ 08540
+
+STATEMENT OF ACCOUNT
+
+Patient: John Smith
+Date of Service: February 12, 2026
+Account #: ERM-2026-44982
+
+Service: Emergency Department Visit
+Provider: Dr. Sarah Chen, MD (Out-of-Network)
+CPT: 99284 (ED visit, moderate complexity)
+
+Charges:                $2,847.00
+Insurance Paid:         $412.00
+Patient Responsibility: $847.00
+
+Balance billing amount due within 30 days. Failure to pay may result in collections.
+
+Please remit payment to the address above.

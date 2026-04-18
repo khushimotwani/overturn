@@ -1,0 +1,206 @@
+import { sql } from "../../shared/db";
+import { publishEvent } from "../../shared/events";
+import { createLogger } from "../../shared/logger";
+import { config } from "../../shared/config";
+import { lookupInsurer } from "../../shared/insurer-addresses";
+import type { Classification } from "../../shared/types";
+
+const log = createLogger("submitter");
+
+export async function handleSubmission(
+  caseId: string,
+  method?: string,
+): Promise<{ caseId: string; trackingNumber: string | null; method: string }> {
+  const [caseRow] = await sql`SELECT * FROM cases WHERE id = ${caseId}`;
+  if (!caseRow) {
+    throw new Error(`Case ${caseId} not found`);
+  }
+
+  if (!caseRow.drafted_appeal_text) {
+    throw new Error(`Case ${caseId} has no drafted appeal — run drafter first`);
+  }
+
+  const submissionMethod = method ?? "certified_mail";
+
+  log.info("Submitting appeal", { caseId, method: submissionMethod });
+
+  await sql`UPDATE cases SET status = 'submitting' WHERE id = ${caseId}`;
+
+  let trackingNumber: string | null = null;
+
+  const appealText = caseRow.drafted_appeal_text as string;
+  const classification = caseRow.classification as Classification | null;
+  const userRow = await sql`SELECT * FROM users WHERE id = ${caseRow.user_id}`;
+  const user = userRow[0] ?? null;
+
+  switch (submissionMethod) {
+    case "certified_mail":
+      trackingNumber = await submitViaLob(appealText, classification, user);
+      break;
+    case "fax":
+      trackingNumber = await submitViaFax(appealText, classification);
+      break;
+    case "portal":
+      trackingNumber = await submitViaPortal(caseId);
+      break;
+    default:
+      throw new Error(`Unknown submission method: ${submissionMethod}`);
+  }
+
+  await sql`
+    UPDATE cases SET
+      status = 'submitted',
+      submission_method = ${submissionMethod},
+      submitted_at = NOW(),
+      tracking_number = ${trackingNumber}
+    WHERE id = ${caseId}
+  `;
+
+  await sql`
+    INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${caseId}, 'submitter', 'case_submitted', ${JSON.stringify({
+      method: submissionMethod,
+      trackingNumber,
+    })})
+  `;
+
+  await publishEvent("case.submitted", {
+    caseId,
+    method: submissionMethod,
+    trackingNumber,
+  });
+
+  log.info("Submission complete", { caseId, method: submissionMethod, trackingNumber });
+
+  return { caseId, trackingNumber, method: submissionMethod };
+}
+
+async function submitViaLob(
+  appealText: string,
+  classification: Classification | null,
+  user: Record<string, unknown> | null,
+): Promise<string> {
+  if (!config.LOB_API_KEY) {
+    log.warn("LOB_API_KEY not set — returning mock tracking number");
+    return `MOCK-${Date.now()}-CERT`;
+  }
+
+  const contact = lookupInsurer(classification?.insurer ?? "");
+  const fromName = (user?.email as string | undefined) ?? "Overturn on behalf of Patient";
+
+  const response = await fetch("https://api.lob.com/v1/letters", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${btoa(`${config.LOB_API_KEY}:`)}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      description: "Healthcare Appeal Letter",
+      to: {
+        name: contact.mailName,
+        address_line1: contact.address1,
+        address_line2: contact.address2,
+        address_city: contact.city,
+        address_state: contact.state,
+        address_zip: contact.zip,
+      },
+      from: {
+        name: fromName,
+        address_line1: "123 Main St",
+        address_city: "Princeton",
+        address_state: "NJ",
+        address_zip: "08540",
+      },
+      file: `<html><body><pre style="font-family: Georgia, serif; font-size: 11pt; white-space: pre-wrap;">${escapeHtml(appealText)}</pre></body></html>`,
+      color: false,
+      extra_service: "certified",
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Lob API error (${response.status}): ${body}`);
+  }
+
+  const data = (await response.json()) as { id: string; tracking_number?: string };
+  return data.tracking_number ?? data.id;
+}
+
+async function submitViaFax(
+  appealText: string,
+  classification: Classification | null,
+): Promise<string> {
+  if (!config.PHAXIO_API_KEY || !config.PHAXIO_API_SECRET) {
+    log.warn("PHAXIO_API_KEY/SECRET not set — returning mock fax confirmation");
+    return `MOCK-FAX-${Date.now()}`;
+  }
+
+  const contact = lookupInsurer(classification?.insurer ?? "");
+  if (!contact.fax) {
+    throw new Error(`No fax number on file for ${contact.name}. Use certified_mail instead.`);
+  }
+
+  const form = new FormData();
+  form.append("to", contact.fax);
+  form.append("string_data", appealText);
+  form.append("string_data_type", "text");
+
+  const auth = btoa(`${config.PHAXIO_API_KEY}:${config.PHAXIO_API_SECRET}`);
+
+  const response = await fetch("https://api.phaxio.com/v2.1/faxes", {
+    method: "POST",
+    headers: { Authorization: `Basic ${auth}` },
+    body: form,
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Phaxio API error (${response.status}): ${body}`);
+  }
+
+  const data = (await response.json()) as { success: boolean; data?: { id: number } };
+  if (!data.success || !data.data) {
+    throw new Error(`Phaxio returned non-success: ${JSON.stringify(data)}`);
+  }
+
+  return `PHAXIO-${data.data.id}`;
+}
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+async function submitViaPortal(caseId: string): Promise<string> {
+  const { runOpenClawAgent, openClawHealthCheck } = await import("../../shared/browser");
+
+  if (!(await openClawHealthCheck())) {
+    log.warn("OpenClaw gateway unreachable — returning mock confirmation", { caseId });
+    return `MOCK-PORTAL-${Date.now()}`;
+  }
+
+  const [caseRow] = await sql`SELECT classification, drafted_appeal_text FROM cases WHERE id = ${caseId}`;
+  if (!caseRow) throw new Error(`Case ${caseId} not found`);
+
+  const classification = caseRow.classification as { insurer: string };
+  const appealText = caseRow.drafted_appeal_text as string;
+
+  const portalUrl = getPortalUrl(classification.insurer);
+  const instructions = `Log in with stored credentials. Navigate to the appeals submission form. Paste the following appeal text into the submission field and submit:\n\n${appealText.slice(0, 2000)}`;
+
+  const result = await runOpenClawAgent({ portalUrl, instructions });
+  const confirmationMatch = result.match(/([A-Z0-9-]{8,})\s*$/m);
+  return confirmationMatch?.[1] ?? `PORTAL-${Date.now()}`;
+}
+
+function getPortalUrl(insurer: string): string {
+  const normalized = insurer.toLowerCase();
+  if (normalized.includes("anthem")) return "https://www.anthem.com/provider";
+  if (normalized.includes("united")) return "https://provider.uhc.com";
+  if (normalized.includes("aetna")) return "https://www.aetna.com/provider";
+  if (normalized.includes("cigna")) return "https://cignaforhcp.cigna.com";
+  if (normalized.includes("blue")) return "https://provider.bcbs.com";
+  return "https://example.com/insurer-portal";
+}

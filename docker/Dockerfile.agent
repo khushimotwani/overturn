@@ -1,0 +1,25 @@
+FROM oven/bun:1 AS base
+WORKDIR /app
+
+# Install dependencies
+COPY package.json bun.lockb* ./
+RUN bun install --frozen-lockfile --production
+
+# Copy shared code
+COPY shared/ ./shared/
+
+# Copy agent code (set via build arg)
+ARG AGENT_NAME
+COPY agents/${AGENT_NAME}/ ./agents/${AGENT_NAME}/
+
+# Set environment
+ENV NODE_ENV=production
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD curl -f http://localhost:${PORT}/health || exit 1
+
+ARG PORT
+EXPOSE ${PORT}
+
+CMD ["bun", "run", "agents/${AGENT_NAME}/index.ts"]

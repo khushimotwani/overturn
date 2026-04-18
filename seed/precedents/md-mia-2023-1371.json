@@ -1,0 +1,10 @@
+{
+  "case_number": "MD-MIA-2023-1371",
+  "state": "MD",
+  "insurer": "UnitedHealthcare",
+  "denial_reason": "Out-of-network provider — balance billing asserted",
+  "outcome": "upheld",
+  "reasoning": "The IRO UPHOLDS UnitedHealthcare's denial. The requested emergency appendectomy at out-of-network hospital does not meet medical necessity criteria as applied to this case.\n\nThis claim involves emergency services at an out-of-network facility. Under the No Surprises Act (42 U.S.C. §300gg-131) and implementing regulations, balance billing and enhanced cost-sharing for emergency care are prohibited. UnitedHealthcare must process the claim at the in-network cost-sharing amount using the qualifying payment amount methodology. Patient liability is limited accordingly.\n\nThe insurer's final adverse determination was dated within the statutory 120-day appeal window and is properly before this body.",
+  "full_text": "Maryland External Review — Case MD-MIA-2023-1371\n\nInsurer: UnitedHealthcare\nProcedure: emergency appendectomy at out-of-network hospital\nDiagnosis: acute appendicitis with perforation\nPolicy cited: UHC Emergency Services Policy 2024E001\n\nThe IRO UPHOLDS UnitedHealthcare's denial. The requested emergency appendectomy at out-of-network hospital does not meet medical necessity criteria as applied to this case.\n\nThis claim involves emergency services at an out-of-network facility. Under the No Surprises Act (42 U.S.C. §300gg-131) and implementing regulations, balance billing and enhanced cost-sharing for emergency care are prohibited. UnitedHealthcare must process the claim at the in-network cost-sharing amount using the qualifying payment amount methodology. Patient liability is limited accordingly.\n\nThe insurer's final adverse determination was dated within the statutory 120-day appeal window and is properly before this body.",
+  "source": "https://insurance.maryland.gov/Consumer/Pages/AppealsAndGrievances.aspx"
+}

@@ -1,0 +1,146 @@
+# Overturn — Cursor Rules
+
+## Project Context
+Overturn is a healthcare denial appeal automation platform. Six AI agents (Watcher, Classifier, Researcher, Drafter, Submitter, Escalator) running as containerized Bun servers, communicating via Redis events, persisting to Postgres with pgvector.
+
+## Tech Stack (NON-NEGOTIABLE)
+- **Runtime:** Bun (NOT Node.js)
+- **Language:** TypeScript (strict mode)
+- **HTTP Framework:** Hono
+- **Database:** postgres (postgresjs) + pgvector
+- **Cache/Queue:** ioredis
+- **Validation:** zod
+- **Testing:** bun:test
+- **LLM:** K2 Think V2 (primary), Claude Sonnet 4.6 (backup)
+- **Containers:** Docker with `oven/bun:1` base image
+
+## Code Generation Rules
+
+### DO
+- Use `Bun.serve()` or Hono for HTTP servers
+- Use native `fetch` for HTTP requests
+- Use `Bun.file()` for file operations
+- Use `bun:test` for tests with `describe`, `it`, `expect`
+- Use `postgres` tagged template literals for SQL: `sql\`SELECT * FROM cases WHERE id = ${id}\``
+- Use zod for all input validation and env var parsing
+- Use named exports exclusively
+- Use `interface` for object shapes, `type` for unions
+- Use `const` by default, `let` only when needed
+- Handle errors with try/catch and actionable error messages
+- Keep functions pure where possible
+- Use structured JSON logging
+
+### DON'T
+- Don't use `any` — use `unknown` and type guards
+- Don't use default exports
+- Don't use classes (except Error subclasses)
+- Don't use barrel files (re-export index.ts)
+- Don't use express, fastify, axios, lodash, moment, dayjs, prisma, drizzle, knex
+- Don't use `process.env` directly — use the config module
+- Don't use `var`
+- Don't use string concatenation — use template literals
+- Don't add comments that explain what code does — only why
+- Don't add error handling for impossible states
+- Don't create abstractions for one-time operations
+- Don't use `console.error` for expected flow — only for actual errors
+- Don't mock the database in tests — use a test database
+
+## File Structure Conventions
+```
+agents/<name>/
+  index.ts        — server entry point (Bun.serve / Hono app)
+  handler.ts      — core business logic
+  handler.test.ts — tests
+  types.ts        — agent-specific types (if any)
+
+shared/
+  types.ts        — all shared interfaces/types/enums
+  events.ts       — Redis pub/sub event system
+  db.ts           — Postgres client
+  redis.ts        — Redis client
+  config.ts       — env var validation
+  llm.ts          — LLM provider abstraction
+  logger.ts       — structured logging
+  prompts/<agent>.ts — prompt templates
+```
+
+## Agent Communication Pattern
+Agents communicate via Redis pub/sub. Events are typed in `shared/events.ts`.
+
+```typescript
+// Publishing
+import { publishEvent } from "../shared/events";
+await publishEvent("case.classified", { caseId, classification });
+
+// Subscribing
+import { subscribeEvent } from "../shared/events";
+subscribeEvent("case.classified", async (data) => {
+  // handle
+});
+```
+
+## Database Pattern
+```typescript
+import { sql } from "../shared/db";
+
+// Always use parameterized queries via tagged templates
+const cases = await sql`
+  SELECT * FROM cases
+  WHERE user_id = ${userId}
+  AND status = ${status}
+`;
+```
+
+## LLM Call Pattern
+```typescript
+import { complete } from "../shared/llm";
+import { classifierPrompt } from "../shared/prompts/classifier";
+
+const result = await complete({
+  prompt: classifierPrompt(denialText, policyContext),
+  schema: ClassificationSchema, // zod schema for structured output
+  model: "k2-think-v2", // or "claude-sonnet"
+});
+```
+
+## Error Handling Pattern
+```typescript
+// Custom errors with context
+class CaseNotFoundError extends Error {
+  constructor(caseId: string) {
+    super(`Case ${caseId} not found — check if the case was created before classifying`);
+    this.name = "CaseNotFoundError";
+  }
+}
+
+// At boundaries only — validate input, trust internal code
+const parsed = CaseInputSchema.safeParse(input);
+if (!parsed.success) {
+  return c.json({ error: parsed.error.flatten() }, 400);
+}
+```
+
+## Testing Pattern
+```typescript
+import { describe, it, expect, beforeAll, afterAll } from "bun:test";
+import { sql } from "../shared/db";
+
+describe("classifier handler", () => {
+  beforeAll(async () => {
+    await sql`DELETE FROM cases WHERE user_id = 'test-user'`;
+  });
+
+  it("classifies a medical necessity denial", async () => {
+    const result = await classifyDenial(sampleDenialText);
+    expect(result.type).toBe("claim_denial");
+    expect(result.framework).toBe("erisa");
+  });
+});
+```
+
+## Env Vars (via shared/config.ts)
+Required: DATABASE_URL, REDIS_URL, K2_API_KEY
+Optional: ANTHROPIC_API_KEY, LOB_API_KEY, PHAXIO_API_KEY, KNOT_API_KEY, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET
+
+## Port Assignments
+Watcher: 3001, Classifier: 3002, Researcher: 3003, Drafter: 3004, Submitter: 3005, Escalator: 3006, Frontend: 3000, API Gateway: 3010
