@@ -33,14 +33,16 @@ async function callK2(
       Authorization: `Bearer ${config.K2_API_KEY}`,
     },
     body: JSON.stringify({
-      model: "k2-think-v2",
+      model: "MBZUAI-IFM/K2-Think-v2",
       messages: [
         ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
         { role: "user", content: prompt },
       ],
       temperature,
       max_tokens: maxTokens,
+      stream: false,
     }),
+    signal: AbortSignal.timeout(120_000),
   });
 
   if (!response.ok) {
@@ -49,17 +51,34 @@ async function callK2(
   }
 
   const data = (await response.json()) as {
-    choices: Array<{ message: { content: string } }>;
-    usage: { prompt_tokens: number; completion_tokens: number };
+    choices?: Array<{ message?: { content?: string } }>;
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
 
+  const raw = data.choices?.[0]?.message?.content ?? "";
+
   return {
-    text: data.choices[0]?.message.content ?? "",
+    text: stripReasoningTrace(raw),
     tokensUsed: {
-      input: data.usage.prompt_tokens,
-      output: data.usage.completion_tokens,
+      input: data.usage?.prompt_tokens ?? 0,
+      output: data.usage?.completion_tokens ?? 0,
     },
   };
+}
+
+// K2 Think V2 is a reasoning model — responses contain a chain-of-thought
+// wrapped in <think>...</think> followed by the final answer. Strip the trace
+// so downstream JSON parsing + prompts see only the final output.
+export function stripReasoningTrace(text: string): string {
+  if (!text) return text;
+  // Remove fully-balanced <think>...</think> blocks first.
+  let out = text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  // Some variants omit the opener and emit raw reasoning then `</think>\n<answer>`.
+  const closer = out.lastIndexOf("</think>");
+  if (closer !== -1) {
+    out = out.slice(closer + "</think>".length).trim();
+  }
+  return out;
 }
 
 async function callClaude(
