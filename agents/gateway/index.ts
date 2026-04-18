@@ -20,6 +20,8 @@ import { handleForceEscalate } from "../escalator/handler";
 import {
   RegisterSchema,
   LoginSchema,
+  ForgotPasswordSchema,
+  ResetPasswordSchema,
   hashPassword,
   verifyPassword,
   issueSession,
@@ -27,7 +29,12 @@ import {
   loadSessionUser,
   requireUser,
   getUser,
+  createPasswordResetToken,
+  consumePasswordResetToken,
 } from "../../shared/auth";
+import { rateLimit } from "../../shared/rate-limit";
+import { notifyPasswordReset } from "../../shared/email";
+import { config } from "../../shared/config";
 
 const log = createLogger("gateway");
 const app = new Hono();
@@ -45,6 +52,19 @@ app.get("/health", async (c) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// ── Auth rate limits ──
+// Argon2id is ~100ms, so without a bucket a single IP can pin the event loop.
+// Login/register share a bucket (20 attempts / 15 min). Password reset request
+// + consume each get their own, tighter bucket so stuffed tokens don't DoS.
+const loginLimiter = rateLimit({ windowSec: 900, max: 20, keyPrefix: "auth" });
+const resetReqLimiter = rateLimit({ windowSec: 3600, max: 5, keyPrefix: "reset-req" });
+const resetDoLimiter = rateLimit({ windowSec: 900, max: 10, keyPrefix: "reset-do" });
+
+app.use("/api/auth/register", loginLimiter);
+app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/forgot-password", resetReqLimiter);
+app.use("/api/auth/reset-password", resetDoLimiter);
 
 // ── Auth ──
 app.post("/api/auth/register", async (c) => {
@@ -109,6 +129,45 @@ app.post("/api/auth/login", async (c) => {
 
 app.post("/api/auth/logout", (c) => {
   clearSession(c);
+  return c.json({ ok: true });
+});
+
+// Always 200 so we don't leak which emails are registered.
+app.post("/api/auth/forgot-password", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = ForgotPasswordSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const emailLower = parsed.data.email.toLowerCase();
+  const [row] = await sql`
+    SELECT id FROM users WHERE lower(email) = ${emailLower} LIMIT 1
+  `;
+  if (row) {
+    try {
+      const { token } = await createPasswordResetToken(row.id as string);
+      const base = config.APP_BASE_URL || "http://localhost:3000";
+      const url = `${base}/reset-password?token=${encodeURIComponent(token)}`;
+      await notifyPasswordReset(row.id as string, url);
+    } catch (err) {
+      log.warn("forgot-password send failed", { error: String(err) });
+    }
+  }
+  return c.json({ ok: true });
+});
+
+app.post("/api/auth/reset-password", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = ResetPasswordSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const consumed = await consumePasswordResetToken(parsed.data.token);
+  if (!consumed) return c.json({ error: "invalid or expired token" }, 400);
+
+  const hash = await hashPassword(parsed.data.password);
+  await sql`
+    UPDATE users SET password_hash = ${hash}, updated_at = NOW()
+    WHERE id = ${consumed.userId}
+  `;
   return c.json({ ok: true });
 });
 

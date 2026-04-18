@@ -137,6 +137,16 @@ export const api = {
     }).then((r) => r.user),
   logout: () =>
     json<{ ok: boolean }>(`/api/auth/logout`, { method: "POST" }),
+  forgotPassword: (email: string) =>
+    json<{ ok: boolean }>(`/api/auth/forgot-password`, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (token: string, password: string) =>
+    json<{ ok: boolean }>(`/api/auth/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({ token, password }),
+    }),
 
   // ── Cases ──
   listCases: () => json<{ cases: Case[] }>(`/api/cases`).then((r) => r.cases),

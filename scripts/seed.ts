@@ -11,15 +11,29 @@ const sql = postgres(DATABASE_URL);
 async function seed() {
   console.log("Seeding database...");
 
-  // Create demo user
+  // Demo user. Password defaults to "demo-demo-demo" so you can sign in at
+  // /login with demo@overturn.ai immediately after seeding. Override with
+  // DEMO_PASSWORD env if you want. Hash is argon2id via Bun.password.
+  const demoPassword = process.env.DEMO_PASSWORD ?? "demo-demo-demo";
+  const demoHash = await Bun.password.hash(demoPassword, { algorithm: "argon2id" });
+
   const [user] = await sql`
-    INSERT INTO users (id, email)
-    VALUES ('00000000-0000-0000-0000-000000000001', 'demo@overturn.ai')
-    ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+    INSERT INTO users (id, email, password_hash, display_name, onboarding_complete)
+    VALUES (
+      '00000000-0000-0000-0000-000000000001',
+      'demo@overturn.ai',
+      ${demoHash},
+      'Demo User',
+      true
+    )
+    ON CONFLICT (email) DO UPDATE SET
+      password_hash = EXCLUDED.password_hash,
+      display_name = COALESCE(users.display_name, EXCLUDED.display_name),
+      onboarding_complete = true
     RETURNING id
   `;
 
-  console.log(`Demo user: ${user!.id}`);
+  console.log(`Demo user: ${user!.id}  (login: demo@overturn.ai / ${demoPassword})`);
 
   // Seed sample precedents
   const precedents = [
