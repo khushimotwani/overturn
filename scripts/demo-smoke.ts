@@ -9,11 +9,28 @@ const BASE =
     ? args[args.indexOf("--base") + 1]
     : "http://localhost:3010";
 const SKIP_PROCESS = args.includes("--skip-process");
-const DEMO_USER = "00000000-0000-0000-0000-000000000001";
+
+// Each smoke run provisions a fresh user, so repeat runs never collide.
+const ts = Date.now();
+const SMOKE_EMAIL = `smoke-${ts}@overturn.test`;
+const SMOKE_PASSWORD = "smoke-testing-123";
+
+let cookie = "";
+
+function captureCookie(r: Response): void {
+  const raw = r.headers.get("set-cookie");
+  if (!raw) return;
+  const first = raw.split(";")[0];
+  if (first) cookie = first;
+}
+
+function authedHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return cookie ? { ...extra, cookie } : extra;
+}
 
 const DENIAL = `Dear Member,
 
-Your prior authorization request #PA-SMOKE-${Date.now()} for Humira (adalimumab) 40mg has been DENIED.
+Your prior authorization request #PA-SMOKE-${ts} for Humira (adalimumab) 40mg has been DENIED.
 
 Denial reason: Per UnitedHealthcare medical policy UM.2024.018, step therapy required.
 
@@ -40,9 +57,41 @@ checks.push({
 });
 
 checks.push({
-  name: "GET /api/cases (list)",
+  name: "POST /api/auth/register (fresh smoke user)",
   run: async () => {
-    const r = await fetch(`${BASE}/api/cases?userId=${DEMO_USER}`);
+    const r = await fetch(`${BASE}/api/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: SMOKE_EMAIL,
+        password: SMOKE_PASSWORD,
+        displayName: "Smoke Tester",
+      }),
+    });
+    if (!r.ok) throw new Error(`status ${r.status}: ${await r.text()}`);
+    captureCookie(r);
+    const d = (await r.json()) as { user: { id: string } };
+    return `user=${d.user.id.slice(0, 8)}`;
+  },
+});
+
+checks.push({
+  name: "POST /api/onboarding/complete",
+  run: async () => {
+    const r = await fetch(`${BASE}/api/onboarding/complete`, {
+      method: "POST",
+      headers: authedHeaders({ "content-type": "application/json" }),
+      body: JSON.stringify({ policyText: "Smoke test SPD." }),
+    });
+    if (!r.ok) throw new Error(`status ${r.status}: ${await r.text()}`);
+    return "ok";
+  },
+});
+
+checks.push({
+  name: "GET /api/cases (empty list)",
+  run: async () => {
+    const r = await fetch(`${BASE}/api/cases`, { headers: authedHeaders() });
     if (!r.ok) throw new Error(`status ${r.status}: ${await r.text()}`);
     const d = (await r.json()) as { cases: unknown[] };
     return `${d.cases.length} cases`;
@@ -54,9 +103,8 @@ checks.push({
   run: async () => {
     const r = await fetch(`${BASE}/api/ingest`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: authedHeaders({ "content-type": "application/json" }),
       body: JSON.stringify({
-        userId: DEMO_USER,
         rawText: DENIAL,
         source: "gmail",
         senderDomain: "uhc.com",
@@ -73,7 +121,9 @@ checks.push({
   name: "GET /api/cases/:id",
   run: async () => {
     if (!caseId) throw new Error("no caseId from ingest");
-    const r = await fetch(`${BASE}/api/cases/${caseId}`);
+    const r = await fetch(`${BASE}/api/cases/${caseId}`, {
+      headers: authedHeaders(),
+    });
     if (!r.ok) throw new Error(`status ${r.status}: ${await r.text()}`);
     const d = (await r.json()) as { case: { status: string } };
     return `status=${d.case.status}`;
@@ -86,6 +136,8 @@ if (!SKIP_PROCESS) {
     run: async () => {
       const r = await fetch(`${BASE}/api/cases/${caseId}/process`, {
         method: "POST",
+        headers: authedHeaders({ "content-type": "application/json" }),
+        body: "{}",
         signal: AbortSignal.timeout(240_000),
       });
       if (!r.ok) throw new Error(`status ${r.status}: ${await r.text()}`);
@@ -101,7 +153,9 @@ if (!SKIP_PROCESS) {
   checks.push({
     name: "GET /api/cases/:id (post-draft)",
     run: async () => {
-      const r = await fetch(`${BASE}/api/cases/${caseId}`);
+      const r = await fetch(`${BASE}/api/cases/${caseId}`, {
+        headers: authedHeaders(),
+      });
       const d = (await r.json()) as {
         case: { status: string; drafted_appeal_text: string | null };
       };
@@ -118,10 +172,33 @@ checks.push({
   name: "GET /api/cases/:id/events",
   run: async () => {
     if (!caseId) throw new Error("no caseId");
-    const r = await fetch(`${BASE}/api/cases/${caseId}/events`);
+    const r = await fetch(`${BASE}/api/cases/${caseId}/events`, {
+      headers: authedHeaders(),
+    });
     if (!r.ok) throw new Error(`status ${r.status}: ${await r.text()}`);
     const d = (await r.json()) as { events: unknown[] };
     return `${d.events.length} events`;
+  },
+});
+
+checks.push({
+  name: "GET /api/cases (unauth → 401)",
+  run: async () => {
+    const r = await fetch(`${BASE}/api/cases`);
+    if (r.status !== 401) throw new Error(`expected 401, got ${r.status}`);
+    return "401";
+  },
+});
+
+checks.push({
+  name: "POST /api/auth/logout",
+  run: async () => {
+    const r = await fetch(`${BASE}/api/auth/logout`, {
+      method: "POST",
+      headers: authedHeaders(),
+    });
+    if (!r.ok) throw new Error(`status ${r.status}`);
+    return "ok";
   },
 });
 

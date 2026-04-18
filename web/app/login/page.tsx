@@ -56,7 +56,15 @@ export default function LoginPage() {
               />
             </label>
             <label className="block">
-              <span className="text-xs uppercase tracking-wide text-slate-400">Password</span>
+              <div className="flex items-center justify-between">
+                <span className="text-xs uppercase tracking-wide text-slate-400">Password</span>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs text-blue-400 hover:text-blue-300"
+                >
+                  Forgot?
+                </Link>
+              </div>
               <input
                 type="password"
                 required

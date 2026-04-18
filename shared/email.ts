@@ -144,6 +144,20 @@ export async function notifyResolved(
   await send({ to: user.email, subject, html, text: stripHtml(html) });
 }
 
+export async function notifyPasswordReset(
+  userId: string,
+  resetUrl: string,
+): Promise<void> {
+  const user = await loadUser(userId);
+  if (!user) return;
+  const subject = "Reset your Overturn password";
+  const html = `<p>Hi ${greet(user)},</p>
+<p>We got a request to reset your Overturn password. Click the link below within 60 minutes:</p>
+<p><a href="${resetUrl}">Reset password</a></p>
+<p>If you didn't ask for this, ignore this email and your password stays the same.</p>`;
+  await send({ to: user.email, subject, html, text: stripHtml(html) });
+}
+
 function stripHtml(s: string): string {
   return s
     .replace(/<[^>]+>/g, "")

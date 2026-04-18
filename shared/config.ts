@@ -46,6 +46,7 @@ const ConfigSchema = z.object({
   AUTH_COOKIE_NAME: z.string().default("overturn_session"),
 
   // App
+  APP_BASE_URL: z.string().default("http://localhost:3000"),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });

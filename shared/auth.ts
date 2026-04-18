@@ -1,9 +1,11 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { z } from "zod";
 import { config } from "./config";
 import { sql } from "./db";
+
+const RESET_TOKEN_TTL_MINUTES = 60;
 
 const SESSION_DAYS = 30;
 
@@ -134,4 +136,50 @@ export function getUser(c: Context): SessionUser {
   const u = c.get("user") as SessionUser | undefined;
   if (!u) throw new Error("getUser called without requireUser middleware");
   return u;
+}
+
+// ── Password reset tokens ──
+
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email().max(254),
+});
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
+
+export const ResetPasswordSchema = z.object({
+  token: z.string().min(32).max(128),
+  password: z.string().min(8).max(200),
+});
+export type ResetPasswordInput = z.infer<typeof ResetPasswordSchema>;
+
+function hashToken(raw: string): string {
+  return createHash("sha256").update(raw).digest("hex");
+}
+
+export async function createPasswordResetToken(
+  userId: string,
+): Promise<{ token: string; expiresAt: Date }> {
+  const token = randomBytes(32).toString("hex");
+  const token_hash = hashToken(token);
+  const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MINUTES * 60_000);
+  await sql`
+    INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+    VALUES (${userId}, ${token_hash}, ${expiresAt.toISOString()}::timestamptz)
+  `;
+  return { token, expiresAt };
+}
+
+export async function consumePasswordResetToken(
+  rawToken: string,
+): Promise<{ userId: string } | null> {
+  const token_hash = hashToken(rawToken);
+  const [row] = await sql`
+    UPDATE password_reset_tokens
+    SET used_at = NOW()
+    WHERE token_hash = ${token_hash}
+      AND used_at IS NULL
+      AND expires_at > NOW()
+    RETURNING user_id
+  `;
+  if (!row) return null;
+  return { userId: row.user_id as string };
 }
