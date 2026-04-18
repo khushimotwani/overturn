@@ -1,0 +1,10 @@
+{
+  "case_number": "MA-DOI-2024-1651",
+  "state": "MA",
+  "insurer": "Anthem Blue Cross",
+  "denial_reason": "Coding mismatch: CPT 45378 / ICD-10 Z80.0",
+  "outcome": "upheld",
+  "reasoning": "The IRO UPHOLDS Anthem Blue Cross's denial. The requested colonoscopy for screening does not meet medical necessity criteria as applied to this case.\n\nAnthem Blue Cross denied the claim based on coding mismatch. Independent coding review confirms that CPT 45378 paired with ICD-10 Z80.0 is the correct representation of the service rendered for family history of colorectal cancer. The modifier and place-of-service indicators meet payer specifications. The insurer's denial is administratively in error and must be reprocessed.\n\nThe insurer's final adverse determination was dated within the statutory 180-day appeal window and is properly before this body.",
+  "full_text": "Massachusetts External Review — Case MA-DOI-2024-1651\n\nInsurer: Anthem Blue Cross\nProcedure: colonoscopy for screening\nDiagnosis: family history of colorectal cancer\nPolicy cited: Anthem Preventive Care Guidelines PREV-21\n\nThe IRO UPHOLDS Anthem Blue Cross's denial. The requested colonoscopy for screening does not meet medical necessity criteria as applied to this case.\n\nAnthem Blue Cross denied the claim based on coding mismatch. Independent coding review confirms that CPT 45378 paired with ICD-10 Z80.0 is the correct representation of the service rendered for family history of colorectal cancer. The modifier and place-of-service indicators meet payer specifications. The insurer's denial is administratively in error and must be reprocessed.\n\nThe insurer's final adverse determination was dated within the statutory 180-day appeal window and is properly before this body.",
+  "source": "https://www.mass.gov/external-review-requests"
+}
