@@ -8,6 +8,7 @@ import { BrandMark } from "./BrandMark";
 
 const TABS = [
   { key: "overview", label: "Overview", href: "/" },
+  { key: "admin", label: "Simulator", href: "/admin" },
   { key: "settings", label: "Settings", href: "/settings" },
 ] as const;
 

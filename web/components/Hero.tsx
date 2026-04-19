@@ -1,3 +1,7 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { formatCurrency, type Case, type Stats } from "@/lib/api";
 
 interface Props {
@@ -43,16 +47,21 @@ export function Hero({ stats, loading, cases }: Props) {
   const wr = winRate(stats);
   const deadline = nextDeadline(cases);
 
-  const cards: Array<{
+  interface Card {
     label: string;
-    value: string;
+    numeric?: number;
+    format?: (v: number) => string;
+    fallback?: string;
     sub: string;
     accent: string;
     icon: string;
-  }> = [
+  }
+
+  const cards: Card[] = [
     {
       label: "Recovered",
-      value: formatCurrency(recovered),
+      numeric: recovered,
+      format: (v) => formatCurrency(v),
       sub: stats
         ? `${resolved(stats)} resolved appeal${resolved(stats) === 1 ? "" : "s"}`
         : "—",
@@ -61,27 +70,38 @@ export function Hero({ stats, loading, cases }: Props) {
     },
     {
       label: "Active",
-      value: stats ? String(stats.active) : "—",
+      numeric: stats ? Number(stats.active) : undefined,
+      format: (v) => Math.round(v).toLocaleString(),
+      fallback: "—",
       sub: "in the agent pipeline",
       accent: "from-brand-600 to-brand-400",
       icon: "◈",
     },
     {
       label: "Win rate",
-      value: stats ? `${wr}%` : "—",
+      numeric: stats ? wr : undefined,
+      format: (v) => `${Math.round(v)}%`,
+      fallback: "—",
       sub: stats ? `${stats.won}W · ${stats.lost}L` : "—",
       accent: "from-plum-500 to-plum-400",
       icon: "◎",
     },
     {
       label: "Next deadline",
-      value: deadline
-        ? deadline.days <= 0
-          ? "overdue"
-          : `${deadline.days}d`
-        : stats
-          ? String(stats.total_cases)
-          : "—",
+      numeric:
+        deadline != null
+          ? deadline.days
+          : stats
+            ? Number(stats.total_cases)
+            : undefined,
+      format: (v) => {
+        if (deadline) {
+          const d = Math.round(v);
+          return d <= 0 ? "overdue" : `${d}d`;
+        }
+        return Math.round(v).toLocaleString();
+      },
+      fallback: "—",
       sub: deadline ? deadline.label : "lifetime ingested",
       accent:
         deadline && deadline.days <= 7
@@ -108,7 +128,12 @@ export function Hero({ stats, loading, cases }: Props) {
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-3 mb-6">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="chip bg-white/10 text-white/80 ring-1 ring-white/10 uppercase tracking-wider">
+              <span className="chip bg-white/10 text-white/80 ring-1 ring-white/10 uppercase tracking-wider flex items-center gap-1.5">
+                <motion.span
+                  className="h-1.5 w-1.5 rounded-full bg-moss-400"
+                  animate={{ opacity: [0.35, 1, 0.35], scale: [0.9, 1.2, 0.9] }}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+                />
                 live pipeline
               </span>
               <span className="chip bg-ember-500/15 text-ember-400 ring-1 ring-ember-400/20">
@@ -140,13 +165,21 @@ export function Hero({ stats, loading, cases }: Props) {
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {cards.map((c) => (
-            <div
+          {cards.map((c, i) => (
+            <motion.div
               key={c.label}
-              className="relative rounded-2xl bg-white/5 ring-1 ring-white/10 p-4 overflow-hidden animate-fade-up"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.08 * i, duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              whileHover={{ y: -2, transition: { duration: 0.15 } }}
+              className="relative rounded-2xl bg-white/5 ring-1 ring-white/10 p-4 overflow-hidden"
             >
-              <div
+              <motion.div
                 className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${c.accent}`}
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ delay: 0.1 * i + 0.1, duration: 0.5, ease: "easeOut" }}
+                style={{ transformOrigin: "left" }}
               />
               <div className="flex items-center justify-between">
                 <div className="text-[11px] uppercase tracking-wider text-white/60 font-semibold">
@@ -154,15 +187,17 @@ export function Hero({ stats, loading, cases }: Props) {
                 </div>
                 <span className="text-white/30 text-lg leading-none">{c.icon}</span>
               </div>
-              <div className="stat-number text-3xl font-bold mt-1">
+              <div className="stat-number text-3xl font-bold mt-1 tabular-nums">
                 {loading && !stats ? (
                   <span className="inline-block h-8 w-20 rounded shimmer" />
+                ) : c.numeric != null ? (
+                  <AnimatedNumber value={c.numeric} format={c.format} />
                 ) : (
-                  c.value
+                  c.fallback ?? "—"
                 )}
               </div>
               <div className="text-[11px] text-white/60 mt-1 truncate">{c.sub}</div>
-            </div>
+            </motion.div>
           ))}
         </div>
       </div>
