@@ -1,26 +1,15 @@
 "use client";
 
-import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion";
-import dynamic from "next/dynamic";
+import {
+  motion,
+  useMotionValue,
+  useScroll,
+  useSpring,
+  useTransform,
+  type MotionValue,
+} from "framer-motion";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-
-const HeroScene = dynamic(
-  () => import("@/components/landing/HeroScene").then((m) => m.HeroScene),
-  { ssr: false, loading: () => <HeroFallback /> },
-);
-
-function HeroFallback() {
-  return (
-    <div className="absolute inset-0 grid place-items-center">
-      <motion.div
-        className="h-20 w-20 rounded-full border-2 border-olive-500/40 border-t-olive-500"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
-      />
-    </div>
-  );
-}
 
 const INSURERS = [
   "Anthem",
@@ -41,49 +30,62 @@ const PIPELINE = [
     k: "watcher",
     label: "Watcher",
     body: "Gmail, Knot, iMessage, USPS — nothing slips past.",
-    tint: "#4b5563",
+    tint: "#57692f",
+    glow: "rgba(87,105,47,0.25)",
   },
   {
     k: "classifier",
     label: "Classifier",
     body: "Reads the denial. Extracts CPT, ICD, reason code, dollar amount.",
     tint: "#2448d6",
+    glow: "rgba(36,72,214,0.28)",
   },
   {
     k: "researcher",
     label: "Researcher",
     body: "120+ precedents, clinical trials, NPI-verified reviewers, your plan's SPD clauses.",
     tint: "#7c3aed",
+    glow: "rgba(124,58,237,0.3)",
   },
   {
     k: "drafter",
     label: "Drafter",
     body: "Cites the exact bulletin they contradicted. No placeholders. K2 Think V2 under the hood.",
     tint: "#d97706",
+    glow: "rgba(217,119,6,0.28)",
   },
   {
     k: "submitter",
     label: "Submitter",
     body: "Certified mail via Lob, fax via Sinch, payer portal via OpenClaw. With tracking.",
     tint: "#2f6d4e",
+    glow: "rgba(47,109,78,0.3)",
   },
   {
     k: "escalator",
     label: "Escalator",
     body: "Deadline expires? We're already at the external reviewer. Then the commissioner.",
     tint: "#be123c",
+    glow: "rgba(190,18,57,0.3)",
   },
 ];
 
 export default function LandingPage() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: containerRef, offset: ["start start", "end start"] });
-  const heroY = useTransform(scrollYProgress, [0, 1], [0, 120]);
-  const heroOpacity = useTransform(scrollYProgress, [0, 0.6], [1, 0]);
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ["start start", "end end"],
+  });
+  const heroY = useTransform(scrollYProgress, [0, 0.3], [0, 80]);
+  const heroOpacity = useTransform(scrollYProgress, [0, 0.35], [1, 0]);
 
   return (
-    <div ref={containerRef} className="relative bg-bone text-ink-900 overflow-x-hidden">
+    <div
+      ref={containerRef}
+      className="relative bg-bone text-ink-900 overflow-x-hidden"
+    >
       <BackgroundGrain />
+      <ColorOrbs />
       <Navbar />
 
       {/* ── Hero ── */}
@@ -92,7 +94,7 @@ export default function LandingPage() {
           style={{ y: heroY, opacity: heroOpacity }}
           className="absolute inset-0 pointer-events-none"
         >
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(47,109,78,0.12),transparent_55%),radial-gradient(circle_at_10%_80%,rgba(178,90,59,0.12),transparent_50%)]" />
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_20%,rgba(47,109,78,0.14),transparent_55%),radial-gradient(circle_at_10%_80%,rgba(194,77,35,0.12),transparent_50%),radial-gradient(circle_at_90%_90%,rgba(124,58,237,0.10),transparent_55%)]" />
         </motion.div>
 
         <div className="relative mx-auto max-w-7xl px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -105,7 +107,7 @@ export default function LandingPage() {
             >
               <motion.span
                 className="h-1.5 w-1.5 rounded-full bg-olive-600"
-                animate={{ opacity: [0.3, 1, 0.3] }}
+                animate={{ opacity: [0.3, 1, 0.3], scale: [0.9, 1.3, 0.9] }}
                 transition={{ duration: 1.6, repeat: Infinity }}
               />
               Autonomous agent swarm · live
@@ -118,19 +120,19 @@ export default function LandingPage() {
             <motion.p
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.7 }}
-              className="mt-6 max-w-xl text-lg leading-relaxed text-ink-600"
+              transition={{ duration: 0.5, delay: 0.55 }}
+              className="mt-7 text-ink-600 text-lg leading-relaxed max-w-xl"
             >
-              Overturn is the autonomous paralegal for every healthcare denial you
-              shouldn&apos;t have to fight alone. It reads your mail, cites policy,
-              drafts the appeal, mails it certified, and keeps fighting — up to
-              the state insurance commissioner — until you win.
+              Overturn is the autonomous paralegal for every healthcare denial
+              you shouldn&apos;t have to fight alone. It reads your mail, cites
+              policy, drafts the appeal, mails it certified, and keeps fighting
+              — up to the state insurance commissioner — until you win.
             </motion.p>
 
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.85 }}
+              transition={{ duration: 0.5, delay: 0.7 }}
               className="mt-8 flex flex-wrap items-center gap-3"
             >
               <Link
@@ -139,16 +141,16 @@ export default function LandingPage() {
               >
                 Start fighting back
                 <motion.span
-                  className="inline-block"
+                  aria-hidden
                   animate={{ x: [0, 4, 0] }}
-                  transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+                  transition={{ duration: 1.6, repeat: Infinity }}
                 >
                   →
                 </motion.span>
               </Link>
               <Link
-                href="/login"
-                className="inline-flex items-center gap-2 rounded-full border border-ink-300 bg-white/70 backdrop-blur px-6 py-3 font-semibold text-ink-800 hover:bg-white transition-colors"
+                href="/admin"
+                className="inline-flex items-center gap-2 rounded-full border border-ink-300 bg-white/80 backdrop-blur px-6 py-3 font-semibold text-ink-800 hover:bg-white transition-colors"
               >
                 See the demo
               </Link>
@@ -164,12 +166,12 @@ export default function LandingPage() {
               className="mt-12 flex items-center gap-6 text-xs text-ink-500"
             >
               {[
-                { n: "180d", l: "appeal window" },
-                { n: "6", l: "agents in parallel" },
-                { n: "120+", l: "precedents indexed" },
+                { n: "180d", l: "appeal window", c: "text-olive-700" },
+                { n: "6", l: "agents in parallel", c: "text-rust-600" },
+                { n: "120+", l: "precedents indexed", c: "text-plum-600" },
               ].map((s) => (
                 <div key={s.l} className="flex items-baseline gap-2">
-                  <span className="font-display text-2xl text-ink-900">{s.n}</span>
+                  <span className={`font-display text-2xl ${s.c}`}>{s.n}</span>
                   <span className="uppercase tracking-widest">{s.l}</span>
                 </div>
               ))}
@@ -177,16 +179,7 @@ export default function LandingPage() {
           </div>
 
           <div className="lg:col-span-6 relative h-[460px] md:h-[560px] lg:h-[640px]">
-            <div className="absolute inset-0 rounded-[2.5rem] bg-gradient-to-br from-white via-bone to-olive-50 ring-1 ring-ink-200/60 shadow-[0_40px_80px_-40px_rgba(10,18,14,0.25)] overflow-hidden">
-              <HeroScene />
-              <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-bone via-bone/70 to-transparent pointer-events-none" />
-              <div className="absolute top-4 left-4 flex items-center gap-1.5 text-[10px] font-mono text-ink-500 bg-white/70 backdrop-blur px-2 py-1 rounded-full ring-1 ring-ink-200">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                <span className="h-1.5 w-1.5 rounded-full bg-olive-500" />
-                <span className="ml-2 uppercase tracking-wider">docket · live</span>
-              </div>
-            </div>
+            <Hero3D />
           </div>
         </div>
 
@@ -194,10 +187,14 @@ export default function LandingPage() {
       </section>
 
       {/* ── How it works ── */}
-      <Pipeline />
+      <div id="how">
+        <Pipeline />
+      </div>
 
       {/* ── Proof section ── */}
-      <ProofSection />
+      <div id="proof">
+        <ProofSection />
+      </div>
 
       {/* ── CTA ── */}
       <CTA />
@@ -207,12 +204,428 @@ export default function LandingPage() {
   );
 }
 
+// ─────────────────────────────────────────────────────────────
+// Hero 3D — CSS-3D with mouse-driven parallax, no WebGL
+// ─────────────────────────────────────────────────────────────
+
+function Hero3D() {
+  const ref = useRef<HTMLDivElement>(null);
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+
+  const sx = useSpring(mx, { stiffness: 90, damping: 18, mass: 0.5 });
+  const sy = useSpring(my, { stiffness: 90, damping: 18, mass: 0.5 });
+
+  const rotY = useTransform(sx, [-1, 1], [12, -12]);
+  const rotX = useTransform(sy, [-1, 1], [-8, 8]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    function onMove(e: MouseEvent) {
+      const rect = el!.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      mx.set(x * 2 - 1);
+      my.set(y * 2 - 1);
+    }
+    function onLeave() {
+      mx.set(0);
+      my.set(0);
+    }
+    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mouseleave", onLeave);
+    return () => {
+      el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mouseleave", onLeave);
+    };
+  }, [mx, my]);
+
+  return (
+    <div
+      ref={ref}
+      className="absolute inset-0 rounded-[2.5rem] overflow-hidden ring-1 ring-ink-200/60 shadow-[0_40px_80px_-40px_rgba(10,18,14,0.35)] bg-gradient-to-br from-white via-bone to-olive-50"
+      style={{ perspective: "1400px" }}
+    >
+      {/* top chrome */}
+      <div className="absolute top-4 left-4 z-30 flex items-center gap-1.5 text-[10px] font-mono text-ink-500 bg-white/80 backdrop-blur px-2 py-1 rounded-full ring-1 ring-ink-200">
+        <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+        <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+        <span className="h-1.5 w-1.5 rounded-full bg-olive-500" />
+        <span className="ml-2 uppercase tracking-wider">docket · live</span>
+      </div>
+
+      {/* grid paper backdrop */}
+      <div
+        className="absolute inset-0 opacity-[0.18]"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(47,58,29,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(47,58,29,0.12) 1px, transparent 1px)",
+          backgroundSize: "36px 36px",
+        }}
+      />
+
+      <motion.div
+        style={{
+          rotateX: rotX,
+          rotateY: rotY,
+          transformStyle: "preserve-3d",
+        }}
+        className="absolute inset-0"
+      >
+        {/* deep background orbs */}
+        <Layer z={-240} mx={sx} my={sy} depth={0.15}>
+          <div className="absolute top-10 right-10 h-72 w-72 rounded-full bg-gradient-to-br from-olive-300/60 to-olive-600/40 blur-3xl" />
+        </Layer>
+        <Layer z={-200} mx={sx} my={sy} depth={0.2}>
+          <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-gradient-to-br from-rust-200/70 to-rust-500/40 blur-3xl" />
+        </Layer>
+        <Layer z={-160} mx={sx} my={sy} depth={0.3}>
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-48 w-48 rounded-full bg-gradient-to-br from-plum-300/50 to-brand-500/40 blur-2xl" />
+        </Layer>
+
+        {/* floating denial papers */}
+        <Paper
+          mx={sx}
+          my={sy}
+          z={-40}
+          depth={0.5}
+          style={{ top: "8%", left: "6%" }}
+          rotate={-9}
+          accent="#c24d23"
+          label="DENIED"
+          lines={["Anthem BCBS", "Claim 88210", "Not medically", "necessary"]}
+        />
+        <Paper
+          mx={sx}
+          my={sy}
+          z={40}
+          depth={0.7}
+          style={{ top: "14%", right: "4%" }}
+          rotate={7}
+          accent="#be123c"
+          label="REJECTED"
+          lines={["UnitedHealthcare", "PA-77291034", "Step therapy", "required"]}
+        />
+        <Paper
+          mx={sx}
+          my={sy}
+          z={20}
+          depth={0.9}
+          style={{ bottom: "6%", left: "4%" }}
+          rotate={-5}
+          accent="#7a2c13"
+          label="DENIED"
+          lines={["Cigna", "Out of network", "CO-242", "$3,412.00"]}
+        />
+        <Paper
+          mx={sx}
+          my={sy}
+          z={0}
+          depth={0.85}
+          style={{ bottom: "12%", right: "8%" }}
+          rotate={6}
+          accent="#b04409"
+          label="DENIED"
+          lines={["Aetna", "Formulary tier", "Step 1 missing", "Ozempic 1mg"]}
+        />
+
+        {/* center OVERTURNED seal */}
+        <OverturnedSeal mx={sx} my={sy} />
+
+        {/* floating chips */}
+        <Chip
+          mx={sx}
+          my={sy}
+          z={80}
+          depth={0.35}
+          style={{ top: "22%", left: "38%" }}
+          tone="olive"
+        >
+          ✦ drafted in 4m
+        </Chip>
+        <Chip
+          mx={sx}
+          my={sy}
+          z={60}
+          depth={0.4}
+          style={{ bottom: "28%", right: "28%" }}
+          tone="rust"
+        >
+          +$3,412 recovered
+        </Chip>
+        <Chip
+          mx={sx}
+          my={sy}
+          z={100}
+          depth={0.5}
+          style={{ top: "58%", left: "14%" }}
+          tone="plum"
+        >
+          cite · 45 CFR § 147.136
+        </Chip>
+      </motion.div>
+
+      {/* bottom fade into page */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-bone via-bone/70 to-transparent" />
+    </div>
+  );
+}
+
+interface LayerProps {
+  z: number;
+  mx: MotionValue<number>;
+  my: MotionValue<number>;
+  depth: number;
+  children: React.ReactNode;
+}
+
+function Layer({ z, mx, my, depth, children }: LayerProps) {
+  const tx = useTransform(mx, (v) => v * 30 * depth);
+  const ty = useTransform(my, (v) => v * 30 * depth);
+  return (
+    <motion.div
+      style={{
+        x: tx,
+        y: ty,
+        translateZ: z,
+        transformStyle: "preserve-3d",
+      }}
+      className="absolute inset-0"
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+interface PaperProps {
+  mx: MotionValue<number>;
+  my: MotionValue<number>;
+  z: number;
+  depth: number;
+  style?: React.CSSProperties;
+  rotate: number;
+  accent: string;
+  label: string;
+  lines: string[];
+}
+
+function Paper({
+  mx,
+  my,
+  z,
+  depth,
+  style,
+  rotate,
+  accent,
+  label,
+  lines,
+}: PaperProps) {
+  const tx = useTransform(mx, (v) => v * 60 * depth);
+  const ty = useTransform(my, (v) => v * 60 * depth);
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.92, y: 20 }}
+      animate={{
+        opacity: 1,
+        scale: 1,
+        y: [0, -6, 0],
+      }}
+      transition={{
+        opacity: { duration: 0.6, delay: 0.3 },
+        scale: { duration: 0.6, delay: 0.3 },
+        y: {
+          duration: 4 + Math.random() * 2,
+          repeat: Infinity,
+          ease: "easeInOut",
+        },
+      }}
+      style={{
+        ...style,
+        x: tx,
+        y: ty,
+        rotate,
+        translateZ: z,
+        transformStyle: "preserve-3d",
+      }}
+      className="absolute w-[180px] h-[230px] rounded-lg bg-[#f6efe0] shadow-[0_20px_40px_-20px_rgba(10,18,14,0.5),0_4px_0_rgba(0,0,0,0.04)] ring-1 ring-ink-200/60 overflow-hidden"
+    >
+      <div
+        className="absolute inset-x-0 top-0 h-8"
+        style={{ backgroundColor: accent, opacity: 0.9 }}
+      />
+      <div className="absolute inset-x-0 top-8 h-[1px] bg-ink-200/40" />
+      <div className="absolute top-3 left-3 right-3 flex items-center justify-between font-mono text-[8px] uppercase text-bone/90 tracking-widest">
+        <span>{lines[0]}</span>
+        <span>✉</span>
+      </div>
+
+      {/* stamp */}
+      <div
+        className="absolute top-10 right-3 font-display italic text-[14px] font-bold"
+        style={{ color: accent, transform: "rotate(-8deg)" }}
+      >
+        {label}
+      </div>
+
+      {/* body lines */}
+      <div className="absolute top-14 left-4 right-4 space-y-1.5 font-mono text-[9px] text-ink-700">
+        {lines.slice(1).map((l, i) => (
+          <div
+            key={i}
+            className="truncate pb-1 border-b border-dashed border-ink-200/60"
+          >
+            {l}
+          </div>
+        ))}
+      </div>
+
+      <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between font-mono text-[7px] text-ink-400 uppercase tracking-widest">
+        <span>form cms-1500</span>
+        <span>v.2026</span>
+      </div>
+    </motion.div>
+  );
+}
+
+function OverturnedSeal({
+  mx,
+  my,
+}: {
+  mx: MotionValue<number>;
+  my: MotionValue<number>;
+}) {
+  const tx = useTransform(mx, (v) => v * 18);
+  const ty = useTransform(my, (v) => v * 18);
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.6 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.9, delay: 0.9, ease: [0.22, 1, 0.36, 1] }}
+      style={{
+        x: tx,
+        y: ty,
+        translateZ: 120,
+        transformStyle: "preserve-3d",
+      }}
+      className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[220px] h-[220px] grid place-items-center"
+    >
+      {/* rotating outer ring */}
+      <motion.div
+        animate={{ rotate: 360 }}
+        transition={{ duration: 22, repeat: Infinity, ease: "linear" }}
+        className="absolute inset-0 rounded-full border-[2px] border-olive-700/70"
+        style={{
+          borderStyle: "dashed",
+        }}
+      />
+      {/* inner ring */}
+      <div className="absolute inset-5 rounded-full border-[1px] border-olive-700/40" />
+      {/* disc */}
+      <div className="relative h-[160px] w-[160px] rounded-full bg-gradient-to-br from-bone via-white to-olive-50 ring-1 ring-olive-700/30 grid place-items-center shadow-[0_10px_30px_-10px_rgba(47,109,78,0.4)]">
+        <div className="text-center">
+          <div className="font-display italic text-olive-700 text-xl leading-none font-bold">
+            OVERTURNED
+          </div>
+          <div className="h-[1px] w-16 bg-olive-700/60 mx-auto my-1.5" />
+          <div className="font-mono text-[9px] uppercase tracking-[0.3em] text-olive-800">
+            agent · verified
+          </div>
+        </div>
+
+        {/* pulsing halo */}
+        <motion.div
+          className="absolute inset-0 rounded-full border border-olive-500"
+          animate={{ scale: [1, 1.25, 1], opacity: [0.5, 0, 0.5] }}
+          transition={{ duration: 2.6, repeat: Infinity, ease: "easeOut" }}
+        />
+      </div>
+
+      {/* tick marks */}
+      {Array.from({ length: 24 }).map((_, i) => {
+        const a = (i / 24) * 360;
+        return (
+          <span
+            key={i}
+            className="absolute top-1/2 left-1/2 h-[6px] w-[1px] bg-olive-700/50"
+            style={{
+              transform: `rotate(${a}deg) translateY(-108px)`,
+            }}
+          />
+        );
+      })}
+    </motion.div>
+  );
+}
+
+interface ChipProps {
+  mx: MotionValue<number>;
+  my: MotionValue<number>;
+  z: number;
+  depth: number;
+  style?: React.CSSProperties;
+  tone: "olive" | "rust" | "plum";
+  children: React.ReactNode;
+}
+
+function Chip({ mx, my, z, depth, style, tone, children }: ChipProps) {
+  const tx = useTransform(mx, (v) => v * 50 * depth);
+  const ty = useTransform(my, (v) => v * 50 * depth);
+  const toneCls =
+    tone === "olive"
+      ? "bg-olive-700 text-bone ring-olive-300/50"
+      : tone === "rust"
+        ? "bg-rust-600 text-bone ring-rust-300/50"
+        : "bg-plum-600 text-bone ring-plum-300/60";
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.5 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.5, delay: 1.2 }}
+      style={{
+        ...style,
+        x: tx,
+        y: ty,
+        translateZ: z,
+      }}
+      className={`absolute inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-mono ring-1 shadow-[0_10px_20px_-10px_rgba(10,18,14,0.5)] ${toneCls}`}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Shared background orbs across whole page
+// ─────────────────────────────────────────────────────────────
+
+function ColorOrbs() {
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-0">
+      <motion.div
+        className="absolute top-[20%] left-[-10%] h-[520px] w-[520px] rounded-full bg-olive-300/20 blur-[140px]"
+        animate={{ x: [0, 40, 0], y: [0, 20, 0] }}
+        transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
+      />
+      <motion.div
+        className="absolute top-[40%] right-[-12%] h-[480px] w-[480px] rounded-full bg-rust-300/20 blur-[140px]"
+        animate={{ x: [0, -30, 0], y: [0, 40, 0] }}
+        transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
+      />
+      <motion.div
+        className="absolute bottom-[-10%] left-[30%] h-[500px] w-[500px] rounded-full bg-plum-400/15 blur-[160px]"
+        animate={{ x: [0, 30, 0], y: [0, -20, 0] }}
+        transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
+      />
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Sections
+// ─────────────────────────────────────────────────────────────
+
 function AnimatedHeadline() {
-  const words = [
-    { t: "Your insurer", c: "text-ink-900" },
-    { t: "said ", c: "text-ink-900" },
-    { t: "no.", c: "text-rust-600 italic font-display" },
-  ];
   return (
     <span className="block">
       <motion.span
@@ -221,11 +634,8 @@ function AnimatedHeadline() {
         transition={{ duration: 0.6, delay: 0.1 }}
         className="block"
       >
-        {words.map((w, i) => (
-          <span key={i} className={w.c}>
-            {w.t}
-          </span>
-        ))}
+        <span className="text-ink-900">Your insurer said </span>
+        <span className="text-rust-600 italic font-display">no.</span>
       </motion.span>
       <motion.span
         initial={{ opacity: 0, y: 18 }}
@@ -278,13 +688,27 @@ function MarqueeInsurers() {
 }
 
 function Pipeline() {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  });
+  const bgY = useTransform(scrollYProgress, [0, 1], [0, -80]);
+
   return (
-    <section className="relative py-28 px-6">
-      <div className="mx-auto max-w-6xl">
+    <section ref={ref} className="relative py-28 px-6">
+      <motion.div
+        style={{ y: bgY }}
+        className="absolute inset-0 pointer-events-none"
+      >
+        <div className="absolute top-20 left-[10%] h-40 w-40 rounded-full bg-brand-500/5 blur-3xl" />
+        <div className="absolute bottom-20 right-[10%] h-48 w-48 rounded-full bg-ember-500/8 blur-3xl" />
+      </motion.div>
+
+      <div className="relative mx-auto max-w-6xl">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55 }}
           className="mb-16 max-w-2xl"
         >
@@ -300,43 +724,12 @@ function Pipeline() {
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          style={{ perspective: "1200px" }}
+        >
           {PIPELINE.map((p, i) => (
-            <motion.div
-              key={p.k}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
-              transition={{ duration: 0.5, delay: i * 0.06 }}
-              whileHover={{ y: -4 }}
-              className="group relative overflow-hidden rounded-2xl border border-ink-200/80 bg-white p-6 shadow-[0_1px_0_rgba(10,18,14,0.04)]"
-            >
-              <div
-                className="absolute -top-1/2 -right-20 h-64 w-64 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                style={{
-                  background: `radial-gradient(circle, ${p.tint}22, transparent 60%)`,
-                }}
-              />
-              <div className="flex items-start gap-4 relative">
-                <div
-                  className="shrink-0 h-12 w-12 rounded-xl grid place-items-center font-display text-lg text-white shadow-inner"
-                  style={{ backgroundColor: p.tint }}
-                >
-                  {p.label[0]}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-3 mb-1">
-                    <h3 className="font-display text-xl font-semibold">
-                      {p.label}
-                    </h3>
-                    <span className="font-mono text-[10px] uppercase tracking-widest text-ink-400">
-                      0{i + 1}
-                    </span>
-                  </div>
-                  <p className="text-sm text-ink-600 leading-relaxed">{p.body}</p>
-                </div>
-              </div>
-            </motion.div>
+            <PipelineCard key={p.k} p={p} i={i} />
           ))}
         </div>
       </div>
@@ -344,9 +737,106 @@ function Pipeline() {
   );
 }
 
-function ProofSection() {
+function PipelineCard({
+  p,
+  i,
+}: {
+  p: (typeof PIPELINE)[number];
+  i: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 150, damping: 18 });
+  const sy = useSpring(my, { stiffness: 150, damping: 18 });
+  const rotY = useTransform(sx, [-1, 1], [8, -8]);
+  const rotX = useTransform(sy, [-1, 1], [-6, 6]);
+
+  function onMove(e: React.MouseEvent<HTMLDivElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    mx.set(x * 2 - 1);
+    my.set(y * 2 - 1);
+  }
+  function onLeave() {
+    mx.set(0);
+    my.set(0);
+  }
+
   return (
-    <section className="relative py-28 px-6 bg-ink-900 text-bone">
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, delay: i * 0.06 }}
+      onMouseMove={onMove}
+      onMouseLeave={onLeave}
+      style={{
+        rotateX: rotX,
+        rotateY: rotY,
+        transformStyle: "preserve-3d",
+      }}
+      className="group relative overflow-hidden rounded-2xl border border-ink-200/80 bg-white p-6 shadow-[0_1px_0_rgba(10,18,14,0.04),0_20px_40px_-28px_rgba(10,18,14,0.15)] hover:shadow-[0_1px_0_rgba(10,18,14,0.04),0_30px_60px_-25px_rgba(10,18,14,0.25)] transition-shadow"
+    >
+      <div
+        className="absolute -top-1/2 -right-20 h-64 w-64 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+        style={{
+          background: `radial-gradient(circle, ${p.glow}, transparent 60%)`,
+        }}
+      />
+      <div
+        className="absolute inset-x-0 top-0 h-[2px]"
+        style={{ backgroundColor: p.tint, opacity: 0.4 }}
+      />
+      <div
+        className="flex items-start gap-4 relative"
+        style={{ transform: "translateZ(30px)" }}
+      >
+        <div
+          className="shrink-0 h-12 w-12 rounded-xl grid place-items-center font-display text-lg text-white"
+          style={{
+            backgroundColor: p.tint,
+            boxShadow: `0 10px 25px -10px ${p.glow}, inset 0 -4px 8px rgba(0,0,0,0.2)`,
+          }}
+        >
+          {p.label[0]}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-3 mb-1">
+            <h3 className="font-display text-xl font-semibold">{p.label}</h3>
+            <span className="font-mono text-[10px] uppercase tracking-widest text-ink-400">
+              0{i + 1}
+            </span>
+          </div>
+          <p className="text-sm text-ink-600 leading-relaxed">{p.body}</p>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+function ProofSection() {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  });
+  const orbY = useTransform(scrollYProgress, [0, 1], [50, -50]);
+
+  return (
+    <section
+      ref={ref}
+      className="relative py-28 px-6 bg-gradient-to-br from-ink-900 via-[#10182a] to-ink-900 text-bone overflow-hidden"
+    >
+      <motion.div
+        style={{ y: orbY }}
+        className="absolute inset-0 pointer-events-none"
+      >
+        <div className="absolute top-10 right-[10%] h-80 w-80 rounded-full bg-brand-500/20 blur-[120px]" />
+        <div className="absolute bottom-20 left-[5%] h-72 w-72 rounded-full bg-plum-500/20 blur-[120px]" />
+      </motion.div>
+
       <div
         className="absolute inset-0 opacity-[0.06]"
         style={{
@@ -358,8 +848,7 @@ function ProofSection() {
       <div className="relative mx-auto max-w-6xl">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-80px" }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.55 }}
           className="max-w-2xl"
         >
@@ -376,49 +865,60 @@ function ProofSection() {
           </p>
         </motion.div>
 
-        <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div
+          className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-4"
+          style={{ perspective: "1200px" }}
+        >
           {[
             {
               k: "Certified",
               v: "Lob",
               body: "USPS certified mail with real tracking. Timestamped delivery.",
+              accent: "from-brand-500/30 to-brand-700/10",
             },
             {
               k: "Fax",
               v: "Sinch",
               body: "Payer fax numbers on file. Phaxio fallback when needed.",
+              accent: "from-ember-500/30 to-ember-700/10",
             },
             {
               k: "Portal",
               v: "OpenClaw",
               body: "Browser-automated portal filing for insurers that demand it.",
+              accent: "from-plum-500/30 to-plum-700/10",
             },
           ].map((c, i) => (
             <motion.div
               key={c.k}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-60px" }}
-              transition={{ duration: 0.5, delay: i * 0.08 }}
-              className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur p-6"
+              initial={{ opacity: 0, y: 20, rotateX: -10 }}
+              animate={{ opacity: 1, y: 0, rotateX: 0 }}
+              transition={{ duration: 0.55, delay: i * 0.08 }}
+              whileHover={{ y: -6, rotateX: 2 }}
+              className={`relative rounded-2xl border border-white/10 bg-gradient-to-br ${c.accent} backdrop-blur p-6 overflow-hidden`}
+              style={{ transformStyle: "preserve-3d" }}
             >
-              <div className="flex items-baseline gap-2 mb-2">
-                <div className="font-mono text-[10px] uppercase tracking-widest text-olive-300">
-                  {c.k}
+              <div className="absolute inset-0 rounded-2xl bg-white/[0.03]" />
+              <div className="relative">
+                <div className="flex items-baseline gap-2 mb-2">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-olive-300">
+                    {c.k}
+                  </div>
+                  <div className="font-display text-2xl italic text-bone">
+                    {c.v}
+                  </div>
                 </div>
-                <div className="font-display text-2xl italic">{c.v}</div>
+                <p className="text-sm text-ink-300 leading-relaxed">{c.body}</p>
               </div>
-              <p className="text-sm text-ink-300 leading-relaxed">{c.body}</p>
             </motion.div>
           ))}
         </div>
 
         <motion.figure
           initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-60px" }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.15 }}
-          className="mt-16 rounded-3xl border border-white/10 bg-white/5 p-8 md:p-12"
+          className="mt-16 rounded-3xl border border-white/10 bg-white/[0.04] backdrop-blur p-8 md:p-12"
         >
           <blockquote className="font-display text-2xl md:text-3xl italic leading-relaxed text-bone">
             &ldquo;The denial letter arrived Thursday. By Saturday morning there
@@ -443,8 +943,16 @@ function CTA() {
   return (
     <section className="relative py-28 px-6">
       <div className="relative mx-auto max-w-5xl rounded-[2.5rem] border border-ink-200/70 bg-gradient-to-br from-bone via-white to-olive-50 p-10 md:p-16 overflow-hidden">
-        <div className="absolute -top-16 -right-10 h-60 w-60 rounded-full bg-olive-300/30 blur-3xl" />
-        <div className="absolute -bottom-16 -left-10 h-60 w-60 rounded-full bg-rust-300/30 blur-3xl" />
+        <motion.div
+          className="absolute -top-16 -right-10 h-60 w-60 rounded-full bg-olive-300/40 blur-3xl"
+          animate={{ scale: [1, 1.15, 1] }}
+          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <motion.div
+          className="absolute -bottom-16 -left-10 h-60 w-60 rounded-full bg-rust-300/40 blur-3xl"
+          animate={{ scale: [1, 1.2, 1] }}
+          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+        />
         <div className="relative grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
           <div>
             <div className="font-mono text-[11px] uppercase tracking-[0.3em] text-olive-700 mb-3">
@@ -497,7 +1005,7 @@ function Navbar() {
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.5 }}
       className={[
-        "fixed top-0 inset-x-0 z-30 transition-all",
+        "fixed top-0 inset-x-0 z-40 transition-all",
         scrolled
           ? "bg-bone/80 backdrop-blur-md border-b border-ink-200/60"
           : "bg-transparent",
@@ -538,7 +1046,7 @@ function Navbar() {
 
 function Footer() {
   return (
-    <footer className="border-t border-ink-200/60 bg-white/50 backdrop-blur py-10 px-6 text-sm text-ink-500">
+    <footer className="relative border-t border-ink-200/60 bg-white/50 backdrop-blur py-10 px-6 text-sm text-ink-500">
       <div className="mx-auto max-w-7xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <span className="h-6 w-6 rounded-md bg-gradient-to-br from-ink-900 to-olive-700 grid place-items-center text-bone font-display text-xs">
