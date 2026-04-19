@@ -44,6 +44,8 @@ const ConfigSchema = z.object({
 
   // OpenClaw (local gateway)
   OPENCLAW_GATEWAY_URL: z.string().default("ws://127.0.0.1:18789"),
+  SPECTRUM_PROJECT_ID: z.string().optional(),
+  SPECTRUM_PROJECT_SECRET: z.string().optional(),
 
   // Resend (transactional email)
   RESEND_API_KEY: z.string().optional(),

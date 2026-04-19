@@ -188,12 +188,12 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-ink-900">iMessage forwarding</h2>
             <span className="text-[11px] font-medium rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 ring-1 ring-emerald-200">
-              Powered by OpenClaw
+              Powered by Photon Spectrum
             </span>
           </div>
           <p className="text-xs text-ink-500">
             Forward any denial text, screenshot, or forwarded email to the handle
-            below. Overturn pulls it off iMessage via OpenClaw and opens a case
+            below. Overturn pulls it off iMessage via Photon Spectrum and opens a case
             automatically. Works with phone numbers (E.164) or iMessage emails.
           </p>
 

@@ -1,18 +1,17 @@
-import { spawn } from "bun";
+import { Spectrum, type SpectrumInstance } from "spectrum-ts";
+import { imessage } from "spectrum-ts/providers/imessage";
+import { config } from "./config";
 import { createLogger } from "./logger";
 
 const log = createLogger("imessage");
 
-// iMessage ingest via OpenClaw CLI. Users forward insurer denial messages
-// (screenshots, forwarded emails, text) to an Overturn-owned iMessage
-// handle; openclaw exposes them via `openclaw message read` and we pull
-// them into the watcher ingest pipeline.
-//
-// Gateway install: `bun add -g openclaw@latest && openclaw onboard --install-daemon --accept-risk`.
-// iMessage channel is auto-wired on macOS via openclaw's bluebubbles/imessage
-// provider — users run `openclaw channels login --channel imessage` once.
-//
-// Docs: https://docs.openclaw.ai/cli/message
+// iMessage ingest is powered by Photon Spectrum (https://photon.codes/spectrum).
+// Spectrum is gRPC-streaming — there is no REST "list messages" endpoint — so
+// we keep one SpectrumInstance connected for the life of the watcher process
+// and buffer inbound messages in memory. The HTTP `/check/imessage` route
+// drains the buffer via `listMessages(handle, …)`, preserving the original
+// polling contract so the ingest pipeline doesn't care that the transport
+// switched from OpenClaw to Spectrum.
 
 export interface IMessageRecord {
   id: string;
@@ -20,113 +19,184 @@ export interface IMessageRecord {
   from: string; // sender handle (phone / email)
   text: string;
   attachments?: { name: string; mimeType?: string; url?: string }[];
+  spaceId?: string;
 }
 
-interface OpenClawReadResponse {
-  messages?: Array<{
-    id?: string;
-    messageId?: string;
-    guid?: string;
-    date?: string;
-    datetime?: string;
-    timestamp?: string;
-    from?: string;
-    sender?: string;
-    handle?: string;
-    text?: string;
-    body?: string;
-    attachments?: Array<{ name?: string; filename?: string; mimeType?: string; url?: string }>;
-  }>;
-  payload?: OpenClawReadResponse;
-}
+const BUFFER_CAP = 500;
+const buffer: IMessageRecord[] = [];
+let spectrumApp: SpectrumInstance | null = null;
+let startPromise: Promise<void> | null = null;
+let streamRunning = false;
+const spaceByUser = new Map<string, string>();
 
-async function runOpenClawJson(args: string[], timeoutMs = 20_000): Promise<unknown> {
-  const proc = spawn({
-    cmd: ["openclaw", ...args, "--json"],
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: timeoutMs,
-  });
-
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
-
-  if (exitCode !== 0) {
-    throw new Error(
-      `openclaw ${args[0]} failed (exit ${exitCode}): ${stderr || "<no stderr>"}. Run \`openclaw channels login --channel imessage\` and confirm the daemon is running.`,
-    );
+function pushMessage(msg: IMessageRecord): void {
+  buffer.push(msg);
+  if (msg.spaceId && msg.from) {
+    spaceByUser.set(msg.from.toLowerCase(), msg.spaceId);
   }
+  while (buffer.length > BUFFER_CAP) buffer.shift();
+}
 
+function extractContent(message: { content: unknown }): {
+  text: string;
+  attachments: IMessageRecord["attachments"];
+} {
+  const parts = Array.isArray(message.content)
+    ? (message.content as Array<Record<string, unknown>>)
+    : [];
+  const texts: string[] = [];
+  const attachments: IMessageRecord["attachments"] = [];
+  for (const part of parts) {
+    const type = part?.type as string | undefined;
+    if (type === "text") {
+      const t = (part.text ?? part.value ?? "") as unknown;
+      if (typeof t === "string") texts.push(t);
+    } else if (type === "attachment") {
+      attachments.push({
+        name: String(part.name ?? part.filename ?? "attachment"),
+        mimeType: typeof part.mimeType === "string" ? part.mimeType : undefined,
+        url: typeof part.url === "string" ? part.url : undefined,
+      });
+    }
+  }
+  return { text: texts.join("\n").trim(), attachments };
+}
+
+async function runStream(app: SpectrumInstance): Promise<void> {
+  streamRunning = true;
   try {
-    return JSON.parse(stdout);
+    for await (const [space, message] of app.messages) {
+      const { text, attachments } = extractContent(
+        message as unknown as { content: unknown },
+      );
+      const raw = message as unknown as {
+        id?: string;
+        messageId?: string;
+        date?: string;
+        createdAt?: string;
+        user?: { id?: string };
+        sender?: { id?: string };
+      };
+      const record: IMessageRecord = {
+        id: raw.id ?? raw.messageId ?? crypto.randomUUID(),
+        date: raw.date ?? raw.createdAt ?? new Date().toISOString(),
+        from: raw.user?.id ?? raw.sender?.id ?? "unknown",
+        text,
+        attachments: attachments && attachments.length > 0 ? attachments : undefined,
+        spaceId: (space as { id?: string })?.id,
+      };
+      log.info("Spectrum inbound iMessage", {
+        id: record.id,
+        from: record.from,
+        bytes: record.text.length,
+      });
+      pushMessage(record);
+    }
   } catch (err) {
-    throw new Error(`openclaw returned non-JSON output: ${(err as Error).message}`);
+    log.error("Spectrum stream ended", { error: String(err) });
+  } finally {
+    streamRunning = false;
   }
 }
 
-function normalizeMessages(raw: OpenClawReadResponse): IMessageRecord[] {
-  const rows = raw.messages ?? raw.payload?.messages ?? [];
-  return rows.map((r) => ({
-    id: r.id ?? r.messageId ?? r.guid ?? crypto.randomUUID(),
-    date: r.date ?? r.datetime ?? r.timestamp ?? new Date().toISOString(),
-    from: r.from ?? r.sender ?? r.handle ?? "unknown",
-    text: r.text ?? r.body ?? "",
-    attachments: (r.attachments ?? []).map((a) => ({
-      name: a.name ?? a.filename ?? "attachment",
-      mimeType: a.mimeType,
-      url: a.url,
-    })),
-  }));
+// Call once at agent startup (fire-and-forget). Re-entry is a no-op.
+export function startSpectrum(): Promise<void> {
+  if (startPromise) return startPromise;
+  const projectId = config.SPECTRUM_PROJECT_ID;
+  const projectSecret = config.SPECTRUM_PROJECT_SECRET;
+  if (!projectId || !projectSecret) {
+    log.warn(
+      "SPECTRUM_PROJECT_ID / SPECTRUM_PROJECT_SECRET not set — iMessage ingest disabled",
+    );
+    startPromise = Promise.resolve();
+    return startPromise;
+  }
+
+  startPromise = (async () => {
+    try {
+      const app = await Spectrum({
+        projectId,
+        projectSecret,
+        providers: [imessage.config({ local: false })],
+      });
+      spectrumApp = app;
+      log.info("Spectrum iMessage stream connected", { projectId });
+      runStream(app).catch((err) => {
+        log.error("Spectrum stream crashed", { error: String(err) });
+      });
+    } catch (err) {
+      log.error("Spectrum connect failed", { error: String(err) });
+      throw err;
+    }
+  })();
+
+  return startPromise;
 }
 
+export async function stopSpectrum(): Promise<void> {
+  if (spectrumApp) {
+    try {
+      await spectrumApp.stop();
+    } catch (err) {
+      log.warn("Spectrum stop failed", { error: String(err) });
+    }
+    spectrumApp = null;
+  }
+  startPromise = null;
+  streamRunning = false;
+}
+
+// Drain buffered inbound messages for a handle. Messages are removed after
+// return so the same message is not ingested twice across polls.
 export async function listMessages(
   handle: string,
   options: { sinceId?: string; limit?: number } = {},
 ): Promise<IMessageRecord[]> {
-  const args = [
-    "message",
-    "read",
-    "--channel",
-    "imessage",
-    "--target",
-    handle,
-    "--limit",
-    String(options.limit ?? 50),
-  ];
-  if (options.sinceId) {
-    args.push("--after", options.sinceId);
+  await startSpectrum().catch(() => {});
+  const needle = handle.toLowerCase();
+  const e164Alt = needle.startsWith("+1")
+    ? needle.slice(2)
+    : `+1${needle.replace(/^\+?1?/, "")}`;
+
+  const matches: IMessageRecord[] = [];
+  for (const m of buffer) {
+    const from = m.from.toLowerCase();
+    if (from === needle || from === e164Alt || from.endsWith(needle)) {
+      matches.push(m);
+    }
+  }
+  for (const m of matches) {
+    const idx = buffer.indexOf(m);
+    if (idx >= 0) buffer.splice(idx, 1);
   }
 
-  log.info("Reading iMessage inbox", { handle, sinceId: options.sinceId });
-  const raw = (await runOpenClawJson(args)) as OpenClawReadResponse;
-  return normalizeMessages(raw);
+  const limited = options.limit ? matches.slice(-options.limit) : matches;
+  log.info("listMessages (Spectrum drain)", {
+    handle,
+    returned: limited.length,
+    bufferRemaining: buffer.length,
+  });
+  return limited;
 }
 
 export async function sendMessage(handle: string, text: string): Promise<void> {
-  const args = [
-    "message",
-    "send",
-    "--channel",
-    "imessage",
-    "--target",
-    handle,
-    "--message",
-    text,
-  ];
-  log.info("Sending iMessage", { handle });
-  await runOpenClawJson(args);
+  await startSpectrum();
+  if (!spectrumApp) throw new Error("Spectrum not connected — set SPECTRUM_PROJECT_ID/SECRET");
+
+  const spaceId = spaceByUser.get(handle.toLowerCase());
+  if (!spaceId) {
+    throw new Error(
+      `No Spectrum space for ${handle} yet. Ask the user to text the agent first so the space id is learned.`,
+    );
+  }
+  log.info("Sending iMessage via Spectrum", { handle, spaceId });
+  await spectrumApp.send({ id: spaceId, type: "dm" } as never, text);
 }
 
 export async function imessageHealthCheck(): Promise<boolean> {
-  try {
-    const response = await fetch("http://127.0.0.1:18789", { signal: AbortSignal.timeout(2000) });
-    return response.status < 500;
-  } catch {
-    return false;
-  }
+  if (!config.SPECTRUM_PROJECT_ID || !config.SPECTRUM_PROJECT_SECRET) return false;
+  await startSpectrum().catch(() => {});
+  return streamRunning;
 }
 
 // Conservative denial / insurer-signal classifier for filtering inbound
@@ -179,7 +249,7 @@ export function isLikelyInsurerMessage(msg: IMessageRecord): boolean {
 
 export function formatAsIngestText(msg: IMessageRecord): string {
   return [
-    "Forwarded to Overturn via iMessage:",
+    "Forwarded to Overturn via iMessage (Photon Spectrum):",
     `From: ${msg.from}`,
     `Date: ${msg.date}`,
     msg.attachments && msg.attachments.length > 0
