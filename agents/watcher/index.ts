@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { createLogger } from "../../shared/logger";
+import { startSpectrum } from "../../shared/imessage";
 import {
   handleGmailAuthUrl,
   handleGmailCallback,
@@ -11,6 +12,12 @@ import {
 
 const log = createLogger("watcher");
 const app = new Hono();
+
+// Spectrum iMessage stream is long-lived; kick it off at boot so inbound
+// messages land in the buffer before the first /check/imessage poll arrives.
+startSpectrum().catch((err) => {
+  log.warn("Spectrum iMessage bootstrap failed", { error: String(err) });
+});
 
 app.get("/health", (c) => c.json({ status: "healthy", agent: "watcher" }));
 
