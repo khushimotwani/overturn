@@ -38,9 +38,17 @@ export async function handleSubmission(
     case "certified_mail":
       trackingNumber = await submitViaLob(appealText, classification, user);
       break;
-    case "fax":
-      trackingNumber = await submitViaFax(appealText, classification);
+    case "fax": {
+      const contact = lookupInsurer(classification?.insurer ?? "");
+      if (!contact.fax) {
+        log.warn("No fax number for insurer — falling back to certified_mail", { insurer: contact.name });
+        trackingNumber = await submitViaLob(appealText, classification, user);
+        await sql`UPDATE cases SET submission_method = 'certified_mail' WHERE id = ${caseId}`;
+      } else {
+        trackingNumber = await submitViaFax(appealText, classification);
+      }
       break;
+    }
     case "portal":
       trackingNumber = await submitViaPortal(caseId);
       break;

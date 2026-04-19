@@ -14,6 +14,9 @@ const ConfigSchema = z.object({
   // Anthropic (backup)
   ANTHROPIC_API_KEY: z.string().optional(),
 
+  // Dedalus Containers
+  DEDALUS_API_KEY: z.string().optional(),
+
   // Gmail
   GMAIL_CLIENT_ID: z.string().optional(),
   GMAIL_CLIENT_SECRET: z.string().optional(),

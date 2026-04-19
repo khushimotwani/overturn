@@ -22,7 +22,7 @@ export function DashboardInsights({ cases }: Props) {
     const resolved = won.length + lost.length;
     const winRate = resolved > 0 ? won.length / resolved : 0;
 
-    const recovered = won.reduce((s, c) => s + (c.recovered_amount ?? 0), 0);
+    const recovered = won.reduce((s, c) => s + (Number(c.recovered_amount) || 0), 0);
     const avgRecovery = won.length > 0 ? recovered / won.length : 0;
 
     const turnaround = won

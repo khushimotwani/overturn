@@ -17,3 +17,5 @@ backups/
 web/.next/
 web/node_modules/
 web/tsconfig.tsbuildinfo
+db_dump.sql
+instructions.md

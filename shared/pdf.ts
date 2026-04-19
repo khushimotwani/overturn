@@ -14,9 +14,24 @@ export async function extractPdfBuffer(data: Uint8Array | Buffer): Promise<strin
   return result.text;
 }
 
+function toWinAnsi(s: string): string {
+  return s
+    .replace(/\u2011/g, "-")
+    .replace(/\u2013/g, "-")
+    .replace(/\u2014/g, "--")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/\u00a0/g, " ")
+    .replace(/\u2022/g, "*")
+    .replace(/[^\x00-\xff]/g, "?");
+}
+
 // Render plain appeal text into a simple multi-page Letter-sized PDF.
 // Used for fax providers (Sinch, Phaxio) that only accept PDF input.
 export async function renderAppealPdf(text: string, title = "Appeal"): Promise<Uint8Array> {
+  text = toWinAnsi(text);
+  title = toWinAnsi(title);
   const pdf = await PDFDocument.create();
   pdf.setTitle(title);
   const font = await pdf.embedFont(StandardFonts.TimesRoman);

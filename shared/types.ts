@@ -87,7 +87,9 @@ export const ClassificationSchema = z.object({
     .transform((v) => v ?? "Unknown insurer"),
   diagnosisCode: z.string().nullish(),
   procedureCode: z.string().nullish(),
-  denialReason: z.string(),
+  denialReason: z
+    .union([z.string(), z.null()])
+    .transform((v) => v ?? "Flagged charge — reason pending review"),
   claimAmount: z.number().nullish(),
   deadlineDate: z.string().nullish(), // ISO date
   confidence: z.number().min(0).max(1),

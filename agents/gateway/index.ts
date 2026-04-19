@@ -1194,6 +1194,18 @@ app.post("/api/cases/:id/escalate", async (c) => {
   }
 });
 
+// ── Dedalus machine status ──
+app.get("/api/dedalus/machines", async (c) => {
+  try {
+    const { listMachines } = await import("../../shared/dedalus");
+    const machines = await listMachines();
+    return c.json({ machines });
+  } catch (err) {
+    log.warn("Dedalus machines list failed", { error: String(err) });
+    return c.json({ machines: [] });
+  }
+});
+
 // Web UI is served by the Next.js app in web/ (see docker/Dockerfile.web).
 // The gateway is API-only; non-/api routes fall through to Hono's 404.
 
