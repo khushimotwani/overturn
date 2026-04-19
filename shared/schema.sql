@@ -59,12 +59,17 @@ CREATE TABLE IF NOT EXISTS cases (
   )),
   resolved_at TIMESTAMPTZ,
   recovered_amount NUMERIC(12, 2),
+  urgency_tier TEXT CHECK (urgency_tier IN ('routine', 'urgent', 'emergent')),
+  care_continuity_score INTEGER,
+  time_to_treatment_days_saved INTEGER,
+  pathway_actions JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_cases_user_id ON cases(user_id);
 CREATE INDEX IF NOT EXISTS idx_cases_status ON cases(status);
+CREATE INDEX IF NOT EXISTS idx_cases_urgency ON cases(urgency_tier) WHERE urgency_tier IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_cases_deadline ON cases(deadline) WHERE deadline IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_cases_source_external_id
   ON cases(user_id, source_external_id)
@@ -102,6 +107,30 @@ CREATE INDEX IF NOT EXISTS idx_precedents_insurer ON precedents(insurer);
 CREATE INDEX IF NOT EXISTS idx_precedents_outcome ON precedents(outcome);
 CREATE INDEX IF NOT EXISTS idx_precedents_embedding_hnsw
   ON precedents USING hnsw (embedding vector_cosine_ops);
+
+-- ── Clinical Guidelines (vector search, parallel to precedents) ──
+CREATE TABLE IF NOT EXISTS clinical_guidelines (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  guideline_id TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  organization TEXT NOT NULL,
+  year_published INTEGER,
+  category TEXT NOT NULL,
+  condition TEXT NOT NULL,
+  icd10_codes TEXT[] NOT NULL DEFAULT '{}',
+  cpt_codes TEXT[] NOT NULL DEFAULT '{}',
+  recommendation TEXT NOT NULL,
+  evidence_rating TEXT,
+  key_quote TEXT NOT NULL,
+  source_url TEXT NOT NULL,
+  embedding VECTOR(384),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_clinical_guidelines_org ON clinical_guidelines(organization);
+CREATE INDEX IF NOT EXISTS idx_clinical_guidelines_category ON clinical_guidelines(category);
+CREATE INDEX IF NOT EXISTS idx_clinical_guidelines_embedding_hnsw
+  ON clinical_guidelines USING hnsw (embedding vector_cosine_ops);
 
 -- ── Updated-at trigger ──
 CREATE OR REPLACE FUNCTION update_updated_at()

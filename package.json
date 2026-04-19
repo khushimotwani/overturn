@@ -21,6 +21,7 @@
     "db:reset": "bun run scripts/db-reset.ts",
     "demo:reset": "bun run scripts/demo-reset.ts",
     "seed:precedents": "bun run scripts/seed-precedents.ts",
+    "seed:clinical": "bun run scripts/seed-clinical-guidelines.ts",
     "lint": "bunx biome check .",
     "lint:fix": "bunx biome check --write .",
     "format": "bunx biome format --write .",

@@ -42,10 +42,43 @@ function winRate(stats: Stats | null): number {
   return Math.round((Number(stats.won) / r) * 100);
 }
 
+function continuityStats(cases: Case[] | undefined): {
+  minScore: number | null;
+  daysSaved: number;
+  emergent: number;
+  urgent: number;
+} {
+  if (!cases || cases.length === 0) {
+    return { minScore: null, daysSaved: 0, emergent: 0, urgent: 0 };
+  }
+  let minScore: number | null = null;
+  let daysSaved = 0;
+  let emergent = 0;
+  let urgent = 0;
+  for (const c of cases) {
+    if (
+      c.status === "resolved_won" ||
+      c.status === "resolved_lost" ||
+      c.status === "resolved_partial"
+    )
+      continue;
+    if (typeof c.care_continuity_score === "number") {
+      minScore = minScore === null ? c.care_continuity_score : Math.min(minScore, c.care_continuity_score);
+    }
+    if (typeof c.time_to_treatment_days_saved === "number") {
+      daysSaved += c.time_to_treatment_days_saved;
+    }
+    if (c.urgency_tier === "emergent") emergent++;
+    else if (c.urgency_tier === "urgent") urgent++;
+  }
+  return { minScore, daysSaved, emergent, urgent };
+}
+
 export function Hero({ stats, loading, cases }: Props) {
   const recovered = stats ? Number(stats.total_recovered) : 0;
   const wr = winRate(stats);
   const deadline = nextDeadline(cases);
+  const continuity = continuityStats(cases);
 
   interface Card {
     label: string;
@@ -85,6 +118,25 @@ export function Hero({ stats, loading, cases }: Props) {
       sub: stats ? `${stats.won}W · ${stats.lost}L` : "—",
       accent: "from-plum-500 to-plum-400",
       icon: "◎",
+    },
+    {
+      label: "Care continuity",
+      numeric: continuity.minScore ?? undefined,
+      format: (v) => `${Math.round(v)}`,
+      fallback: "—",
+      sub:
+        continuity.emergent > 0
+          ? `${continuity.emergent} emergent · ${continuity.daysSaved}d saved`
+          : continuity.urgent > 0
+            ? `${continuity.urgent} urgent · ${continuity.daysSaved}d saved`
+            : "no at-risk cases",
+      accent:
+        continuity.emergent > 0
+          ? "from-red-600 to-rose-500"
+          : continuity.urgent > 0
+            ? "from-amber-500 to-ember-500"
+            : "from-moss-500 to-moss-400",
+      icon: "❤",
     },
     {
       label: "Next deadline",
@@ -164,7 +216,7 @@ export function Hero({ stats, loading, cases }: Props) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           {cards.map((c, i) => (
             <motion.div
               key={c.label}

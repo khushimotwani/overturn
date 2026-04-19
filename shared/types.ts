@@ -73,6 +73,9 @@ export const UserSchema = z.object({
 });
 export type User = z.infer<typeof UserSchema>;
 
+export const UrgencyTier = z.enum(["routine", "urgent", "emergent"]);
+export type UrgencyTier = z.infer<typeof UrgencyTier>;
+
 export const ClassificationSchema = z.object({
   caseType: CaseType,
   legalFramework: LegalFramework,
@@ -89,8 +92,64 @@ export const ClassificationSchema = z.object({
   deadlineDate: z.string().nullish(), // ISO date
   confidence: z.number().min(0).max(1),
   reasoning: z.string(),
+  // ── Triage additions (v2) ──
+  urgencyTier: UrgencyTier.default("routine"),
+  // Plain-language clinical-consequence statement — what happens if the denial
+  // holds. Example: "6–14 week diagnostic delay; opioid exposure extends."
+  harmOfDelay: z.string().default(""),
+  // Category hint for Care Pathway routing.
+  emergentCategory: z
+    .enum(["insulin", "chemo", "oxygen", "mental_health", "other"])
+    .nullish(),
+  timeToTreatmentDaysSaved: z.number().int().nullish(),
 });
 export type Classification = z.infer<typeof ClassificationSchema>;
+
+// ── Clinical guideline (retrieved by Dual Researcher) ──
+export const ClinicalGuidelineSchema = z.object({
+  id: z.string().uuid(),
+  guidelineId: z.string(),
+  title: z.string(),
+  organization: z.string(),
+  yearPublished: z.number().int().nullable(),
+  category: z.string(),
+  condition: z.string(),
+  icd10Codes: z.array(z.string()),
+  cptCodes: z.array(z.string()),
+  recommendation: z.string(),
+  evidenceRating: z.string().nullable(),
+  keyQuote: z.string(),
+  sourceUrl: z.string(),
+  similarity: z.number().optional(),
+});
+export type ClinicalGuideline = z.infer<typeof ClinicalGuidelineSchema>;
+
+// ── Care Pathway actions (emergent / urgent routing output) ──
+export const PathwayActionSchema = z.object({
+  kind: z.enum([
+    "insulin_emergency_fill",
+    "chemo_continuity_program",
+    "oxygen_emergency_rental",
+    "mental_health_crisis",
+    "alternative_provider",
+    "patient_assistance_program",
+  ]),
+  title: z.string(),
+  detail: z.string(),
+  contactPhone: z.string().optional(),
+  contactUrl: z.string().optional(),
+  patientInstructions: z.string().optional(),
+  urgency: UrgencyTier,
+});
+export type PathwayAction = z.infer<typeof PathwayActionSchema>;
+
+export const CarePathwayResultSchema = z.object({
+  urgency: UrgencyTier,
+  actions: z.array(PathwayActionSchema),
+  smsSent: z.boolean().default(false),
+  summary: z.string(),
+});
+export type CarePathwayResult = z.infer<typeof CarePathwayResultSchema>;
 
 export const PrecedentSchema = z.object({
   id: z.string().uuid(),
@@ -133,9 +192,12 @@ export type VerifiedReviewer = z.infer<typeof VerifiedReviewerSchema>;
 
 export const ResearchResultSchema = z.object({
   precedents: z.array(PrecedentSchema),
+  // v2: clinical guidelines retrieved from ACR/AAN/NCCN/USPSTF/ADA alongside legal precedent.
+  clinicalGuidelines: z.array(ClinicalGuidelineSchema).default([]),
   relevantPolicyClauses: z.array(z.string()),
   medicalPolicyBulletin: z.string().nullish(),
   legalArguments: z.array(z.string()),
+  clinicalArguments: z.array(z.string()).default([]),
   supportingTrials: z.array(ClinicalTrialSchema).optional(),
   verifiedReviewers: z.array(VerifiedReviewerSchema).optional(),
 });
@@ -158,6 +220,10 @@ export const CaseSchema = z.object({
   escalationTier: EscalationTier,
   resolvedAt: z.date().nullable(),
   recoveredAmount: z.number().nullable(),
+  urgencyTier: UrgencyTier.nullable(),
+  careContinuityScore: z.number().int().nullable(),
+  timeToTreatmentDaysSaved: z.number().int().nullable(),
+  pathwayActions: CarePathwayResultSchema.nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

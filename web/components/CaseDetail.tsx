@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { recommendMethod, methodLabel, type Method } from "@/lib/recommend";
 import { AgentSwarm } from "./AgentSwarm";
+import { CarePathwayCard } from "./CarePathwayCard";
 import { CaseTypeBadge } from "./CaseTypeBadge";
 import { ClinicalTrialsCard } from "./ClinicalTrialsCard";
 import { EventsTimeline } from "./EventsTimeline";
@@ -201,6 +202,14 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
             </dl>
           </section>
         )}
+
+        <CarePathwayCard
+          pathway={c.pathway_actions}
+          urgency={c.urgency_tier}
+          score={c.care_continuity_score}
+          harmOfDelay={c.classification?.harmOfDelay}
+          daysSaved={c.time_to_treatment_days_saved}
+        />
 
         <TrackingCard caseData={c} />
         <PolicyBulletinCard clauses={bullets} />

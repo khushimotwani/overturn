@@ -1,0 +1,92 @@
+[
+  {
+    "manufacturer": "Pfizer",
+    "programName": "Pfizer Oncology Together",
+    "drugs": ["Ibrance", "Xalkori", "Inlyta", "Sutent", "Bosulif", "Braftovi", "Mektovi", "Lorbrena", "Vizimpro", "Besponsa", "Mylotarg", "Adcetris (co-promote)"],
+    "phone": "877-744-5675",
+    "website": "https://www.pfizeroncologytogether.com/",
+    "eligibilityBrief": "US patients prescribed an eligible Pfizer Oncology medicine who have commercial, Medicare, Medicaid, or no insurance, with income-based qualification for the free drug program.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "Merck",
+    "programName": "Merck Access Program / Merck Patient Assistance Program",
+    "drugs": ["Keytruda", "Lynparza (co-promote with AstraZeneca)", "Lenvima (co-promote with Eisai)", "Welireg"],
+    "phone": "855-257-3932",
+    "website": "https://www.merckaccessprogram-keytruda.com/",
+    "eligibilityBrief": "US patients prescribed Keytruda or other covered Merck oncology medicines; Merck Patient Assistance Program provides free medicine to eligible uninsured or underinsured patients who meet financial criteria.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "Genentech",
+    "programName": "Genentech Patient Foundation",
+    "drugs": ["Herceptin", "Avastin", "Perjeta", "Kadcyla", "Rituxan", "Gazyva", "Tecentriq", "Polivy", "Rozlytrek", "Alecensa", "Cotellic", "Erivedge", "Xeloda", "Phesgo", "Enhertu (co-promote with Daiichi Sankyo)"],
+    "phone": "888-941-3331",
+    "website": "https://www.genentech-access.com/patient/patient-foundation.html",
+    "eligibilityBrief": "US patients who are uninsured or who have insurance but cannot afford their Genentech medicine, with income-based qualification; also offers bridge/interim supply during coverage disputes.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "Bristol Myers Squibb",
+    "programName": "BMS Access Support",
+    "drugs": ["Opdivo", "Yervoy", "Empliciti", "Sprycel", "Revlimid", "Pomalyst", "Abraxane", "Reblozyl", "Inrebic", "Onureg", "Breyanzi", "Abecma"],
+    "phone": "800-861-0048",
+    "website": "https://www.bmsaccesssupport.bmscustomerconnect.com/",
+    "eligibilityBrief": "US patients prescribed a BMS oncology or hematology medicine; BMS Patient Assistance Foundation provides free drug to eligible uninsured or underinsured patients meeting income criteria.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "AstraZeneca",
+    "programName": "AZ&Me Prescription Savings Program",
+    "drugs": ["Tagrisso", "Imfinzi", "Lynparza", "Calquence", "Enhertu (co-promote with Daiichi Sankyo)", "Lumoxiti", "Koselugo", "Truqap", "Orpathys"],
+    "phone": "800-292-6363",
+    "website": "https://www.azandmeapp.com/",
+    "eligibilityBrief": "US residents without prescription drug coverage, or Medicare Part D patients who meet financial criteria, prescribed an eligible AstraZeneca oncology medicine.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "Novartis",
+    "programName": "Patient Assistance NOW Oncology (PANO) / Novartis Patient Assistance Foundation",
+    "drugs": ["Kisqali", "Tafinlar", "Mekinist", "Tasigna", "Gleevec", "Jakavi/Jakafi (co-promoted with Incyte)", "Promacta", "Tabrecta", "Piqray", "Scemblix", "Pluvicto", "Lutathera"],
+    "phone": "800-282-7630",
+    "website": "https://www.patientassistancenow.com/oncology",
+    "eligibilityBrief": "US patients prescribed an eligible Novartis oncology medicine; Novartis Patient Assistance Foundation provides free medicine to uninsured and underinsured patients meeting income limits.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "Eli Lilly",
+    "programName": "Lilly Cares Foundation Patient Assistance Program",
+    "drugs": ["Verzenio", "Cyramza", "Erbitux", "Alimta", "Retevmo", "Jaypirca"],
+    "phone": "800-545-6962",
+    "website": "https://www.lillycares.com/",
+    "eligibilityBrief": "US residents who are uninsured or whose insurance does not cover the Lilly medicine and who meet federal poverty level (typically at or below 400% FPL) income criteria.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "Johnson & Johnson (Janssen)",
+    "programName": "Johnson & Johnson Patient Assistance Foundation / Janssen CarePath",
+    "drugs": ["Darzalex", "Darzalex Faspro", "Imbruvica", "Erleada", "Zytiga", "Balversa", "Tecvayli", "Talvey", "Rybrevant", "Carvykti"],
+    "phone": "800-652-6227",
+    "website": "https://www.jjpaf.org/",
+    "eligibilityBrief": "US patients without insurance coverage for the Janssen oncology medicine; income-based qualification (typically up to 400% FPL) for free product.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "Amgen",
+    "programName": "Amgen SafetyNet Foundation / Amgen Assist",
+    "drugs": ["Neulasta", "Neupogen", "Xgeva", "Vectibix", "Kyprolis", "Blincyto", "Nplate", "Lumakras", "Imdelltra", "Tepezza"],
+    "phone": "888-762-6436",
+    "website": "https://www.amgenassist.com/",
+    "eligibilityBrief": "US residents uninsured or underinsured who meet household income guidelines and have been prescribed an eligible Amgen oncology medicine.",
+    "bridgeSupply": true
+  },
+  {
+    "manufacturer": "AbbVie",
+    "programName": "AbbVie Patient Assistance Foundation / myAbbVie Assist",
+    "drugs": ["Imbruvica (co-promote with Janssen)", "Venclexta", "Epkinly", "Elahere"],
+    "phone": "800-222-6885",
+    "website": "https://www.abbvie.com/patients/patient-assistance.html",
+    "eligibilityBrief": "US patients without insurance or with limited coverage for AbbVie oncology medicines, meeting household income and medical criteria.",
+    "bridgeSupply": true
+  }
+]

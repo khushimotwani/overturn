@@ -21,6 +21,7 @@ import {
 import { researcherPrompt } from "../../shared/prompts/researcher";
 import type {
   Classification,
+  ClinicalGuideline,
   ClinicalTrial,
   Precedent,
   ResearchResult,
@@ -54,6 +55,10 @@ export async function handleResearch(
   // Search precedent DB via pgvector similarity
   const precedents = await searchPrecedents(classification);
 
+  // v2: Search clinical_guidelines in parallel — ACR/AAN/NCCN/USPSTF/ADA etc.
+  // Dual-source retrieval is the core healthcare reframe.
+  const clinicalGuidelines = await searchClinicalGuidelines(classification);
+
   // For drug/prescription denials, pull supporting clinical trials from ClinicalTrials.gov.
   const rawText = (caseRow.adverse_action_doc as string | null) ?? "";
   const supportingTrials = await gatherSupportingTrials(classification, rawText);
@@ -76,11 +81,12 @@ export async function handleResearch(
   const bulletinClauses = bulletinsAsPolicyClauses(matchedBulletins);
   const precedentClauses = precedents.map((p) => p.reasoning);
 
-  // Use LLM to synthesize legal arguments
+  // Use LLM to synthesize legal arguments (now with clinical authority in context)
   const llmResult = await complete({
     prompt: researcherPrompt(
       classification,
       [...bulletinClauses, ...precedentClauses],
+      clinicalGuidelines,
       supportingTrials,
     ),
     model: "k2-think-v2",
@@ -88,6 +94,7 @@ export async function handleResearch(
   });
 
   let legalArguments: string[] = [];
+  let clinicalArguments: string[] = [];
   let relevantPolicyClauses: string[] = bulletinClauses;
   let medicalPolicyBulletin: string | undefined =
     matchedBulletins[0]?.id;
@@ -95,6 +102,7 @@ export async function handleResearch(
   try {
     const parsed = JSON.parse(llmResult.rawText);
     legalArguments = parsed.legalArguments ?? [];
+    clinicalArguments = parsed.clinicalArguments ?? [];
     if (Array.isArray(parsed.relevantPolicyClauses) && parsed.relevantPolicyClauses.length > 0) {
       relevantPolicyClauses = parsed.relevantPolicyClauses;
     }
@@ -105,9 +113,11 @@ export async function handleResearch(
 
   const research: ResearchResult = {
     precedents,
+    clinicalGuidelines,
     relevantPolicyClauses,
     medicalPolicyBulletin,
     legalArguments,
+    clinicalArguments,
     supportingTrials: supportingTrials.length > 0 ? supportingTrials : undefined,
     verifiedReviewers: verifiedReviewers.length > 0 ? verifiedReviewers : undefined,
   };
@@ -124,6 +134,7 @@ export async function handleResearch(
     INSERT INTO events (case_id, agent_name, event_type, payload)
     VALUES (${caseId}, 'researcher', 'case_researched', ${JSON.stringify({
       precedentCount: precedents.length,
+      clinicalGuidelineCount: clinicalGuidelines.length,
       argumentCount: legalArguments.length,
       trialCount: supportingTrials.length,
       bulletinCount: matchedBulletins.length,
@@ -139,6 +150,7 @@ export async function handleResearch(
   log.info("Research complete", {
     caseId,
     precedents: precedents.length,
+    clinicalGuidelines: clinicalGuidelines.length,
     arguments: legalArguments.length,
     trials: supportingTrials.length,
     reviewers: verifiedReviewers.length,
@@ -308,6 +320,96 @@ async function gatherSupportingTrials(
     log.warn("ClinicalTrials.gov search failed", { error: String(err) });
     return [];
   }
+}
+
+async function searchClinicalGuidelines(
+  classification: Classification,
+): Promise<ClinicalGuideline[]> {
+  // Query blends codes + condition + denial reason so ICD-10/CPT drives recall
+  // even when the LLM phrasing of denial reason varies.
+  const query = [
+    classification.diagnosisCode,
+    classification.procedureCode,
+    classification.denialReason,
+    classification.harmOfDelay,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  try {
+    const vec = await embedText(query);
+    const pgvec = toPgVector(vec);
+
+    // First pass: exact ICD-10 / CPT code match bumps above pure vector distance.
+    // This fixes cases where the denial reason dominates the embedding but the
+    // guideline is keyed on the code.
+    const exact = classification.procedureCode || classification.diagnosisCode
+      ? await sql`
+          SELECT
+            id, guideline_id, title, organization, year_published, category,
+            condition, icd10_codes, cpt_codes, recommendation, evidence_rating,
+            key_quote, source_url,
+            1 - (embedding <=> ${pgvec}::vector) AS similarity
+          FROM clinical_guidelines
+          WHERE
+            (${classification.procedureCode ?? null} = ANY(cpt_codes))
+            OR (${classification.diagnosisCode ?? null} = ANY(icd10_codes))
+          ORDER BY embedding <=> ${pgvec}::vector
+          LIMIT 3
+        `
+      : [];
+
+    const vectorHits = await sql`
+      SELECT
+        id, guideline_id, title, organization, year_published, category,
+        condition, icd10_codes, cpt_codes, recommendation, evidence_rating,
+        key_quote, source_url,
+        1 - (embedding <=> ${pgvec}::vector) AS similarity
+      FROM clinical_guidelines
+      WHERE embedding IS NOT NULL
+      ORDER BY embedding <=> ${pgvec}::vector
+      LIMIT 5
+    `;
+
+    const seen = new Set<string>();
+    const merged: ClinicalGuideline[] = [];
+    for (const row of [...exact, ...vectorHits]) {
+      const id = row.id as string;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      merged.push(rowToClinicalGuideline(row));
+      if (merged.length >= 3) break;
+    }
+
+    log.info("Clinical guideline retrieval", {
+      count: merged.length,
+      topSimilarity: merged[0]?.similarity,
+      topTitle: merged[0]?.title,
+    });
+    return merged;
+  } catch (err) {
+    log.warn("Clinical guideline search failed", { error: String(err) });
+    return [];
+  }
+}
+
+function rowToClinicalGuideline(r: Record<string, unknown>): ClinicalGuideline {
+  return {
+    id: r.id as string,
+    guidelineId: r.guideline_id as string,
+    title: r.title as string,
+    organization: r.organization as string,
+    yearPublished: (r.year_published as number | null) ?? null,
+    category: r.category as string,
+    condition: r.condition as string,
+    icd10Codes: (r.icd10_codes as string[]) ?? [],
+    cptCodes: (r.cpt_codes as string[]) ?? [],
+    recommendation: r.recommendation as string,
+    evidenceRating: (r.evidence_rating as string | null) ?? null,
+    keyQuote: r.key_quote as string,
+    sourceUrl: r.source_url as string,
+    similarity: r.similarity as number | undefined,
+  };
 }
 
 function rowToPrecedent(r: Record<string, unknown>): Precedent {

@@ -16,8 +16,44 @@ export interface Case {
   resolved_at: string | null;
   recovered_amount: number | null;
   source_external_id?: string | null;
+  urgency_tier?: "routine" | "urgent" | "emergent" | null;
+  care_continuity_score?: number | null;
+  time_to_treatment_days_saved?: number | null;
+  pathway_actions?: CarePathwayResult | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PathwayAction {
+  kind: string;
+  title: string;
+  detail: string;
+  contactPhone?: string;
+  contactUrl?: string;
+  patientInstructions?: string;
+  urgency: "routine" | "urgent" | "emergent";
+}
+
+export interface CarePathwayResult {
+  urgency: "routine" | "urgent" | "emergent";
+  actions: PathwayAction[];
+  smsSent: boolean;
+  summary: string;
+}
+
+export interface ClinicalGuideline {
+  guidelineId: string;
+  title: string;
+  organization: string;
+  yearPublished?: number | null;
+  category?: string;
+  condition?: string;
+  icd10Codes?: string[];
+  cptCodes?: string[];
+  recommendation: string;
+  evidenceRating?: string | null;
+  keyQuote: string;
+  sourceUrl: string;
 }
 
 export interface Classification {
@@ -33,6 +69,10 @@ export interface Classification {
   confidence: number;
   claimAmount?: number;
   reasoning?: string;
+  urgencyTier?: "routine" | "urgent" | "emergent";
+  harmOfDelay?: string | null;
+  emergentCategory?: "insulin" | "chemo" | "oxygen" | "mental_health" | "other" | null;
+  timeToTreatmentDaysSaved?: number | null;
 }
 
 export interface ClinicalTrial {
@@ -59,6 +99,8 @@ export interface Research {
   relevantPolicyClauses: string[];
   medicalPolicyBulletin?: string;
   legalArguments: string[];
+  clinicalArguments?: string[];
+  clinicalGuidelines?: ClinicalGuideline[];
   supportingTrials?: ClinicalTrial[];
   verifiedReviewers?: VerifiedReviewer[];
 }

@@ -1,8 +1,9 @@
-import type { Classification, ClinicalTrial } from "../types";
+import type { Classification, ClinicalGuideline, ClinicalTrial } from "../types";
 
 export function researcherPrompt(
   classification: Classification,
   policyClauses: string[],
+  clinicalGuidelines: ClinicalGuideline[] = [],
   supportingTrials: ClinicalTrial[] = [],
 ): string {
   const trialsBlock = supportingTrials.length
@@ -14,7 +15,23 @@ export function researcherPrompt(
         .join("\n")
     : "None available.";
 
-  return `You are a healthcare policy researcher. Given the following denial classification and policy information, identify the strongest legal arguments for appeal.
+  const clinicalBlock = clinicalGuidelines.length
+    ? clinicalGuidelines
+        .map(
+          (g, i) =>
+            `${i + 1}. [${g.organization} ${g.yearPublished ?? ""}] ${g.title}
+   Condition: ${g.condition}
+   Evidence: ${g.evidenceRating ?? "n/a"}
+   Recommendation: ${g.recommendation}
+   Key quote: "${g.keyQuote}"
+   Source: ${g.sourceUrl}`,
+        )
+        .join("\n\n")
+    : "None retrieved.";
+
+  return `You are the Dual Researcher in a healthcare appeal pipeline. You
+synthesize legal arguments that draw on BOTH clinical authority (published
+guidelines) AND legal authority (policy + precedent).
 
 DENIAL CLASSIFICATION:
 - Type: ${classification.caseType}
@@ -23,24 +40,30 @@ DENIAL CLASSIFICATION:
 - Denial Reason: "${classification.denialReason}"
 - Diagnosis: ${classification.diagnosisCode ?? "Not specified"}
 - Procedure: ${classification.procedureCode ?? "Not specified"}
+- Urgency: ${classification.urgencyTier}
+- Harm of delay: ${classification.harmOfDelay || "not specified"}
 
-POLICY CLAUSES PROVIDED:
+CLINICAL GUIDELINES (from ACR/AAN/NCCN/USPSTF/ADA/APA vector retrieval):
+${clinicalBlock}
+
+POLICY CLAUSES (insurer medical policy bulletins + prior precedent reasoning):
 ${policyClauses.length > 0 ? policyClauses.map((c, i) => `${i + 1}. ${c}`).join("\n") : "None available."}
 
 SUPPORTING CLINICAL TRIALS (ClinicalTrials.gov):
 ${trialsBlock}
 
-When trials are present, cite them as evidence the treatment is not "experimental" — established trials refute that basis for denial.
-
 Identify:
-1. Which policy clauses contradict the denial reason
-2. Common successful arguments for this type of denial
-3. Regulatory requirements the insurer may have violated
-4. Key legal arguments organized by strength
+1. Which CLINICAL guideline(s) directly contradict the denial — cite by
+   organization, title, evidence rating.
+2. Which POLICY clauses contradict the denial reason.
+3. Which legal arguments apply under ${classification.legalFramework}.
+4. If trials are present, cite them as evidence the treatment is established,
+   not experimental.
 
-Return as JSON:
+Return ONLY valid JSON (no markdown, no commentary):
 {
   "legalArguments": ["argument1", "argument2", ...],
+  "clinicalArguments": ["argument1 citing guideline", ...],
   "relevantPolicyClauses": ["clause text 1", "clause text 2", ...],
   "medicalPolicyBulletin": "bulletin reference if known, or null"
 }`;
