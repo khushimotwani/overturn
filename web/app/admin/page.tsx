@@ -305,7 +305,7 @@ export default function AdminPage() {
           <motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
-            onClick={() => router.push("/")}
+            onClick={() => router.push("/dashboard")}
             className="hidden md:inline-flex rounded-lg border border-ink-200 bg-white px-3 py-1.5 text-xs font-medium text-ink-600 hover:bg-ink-50"
           >
             ← back to dashboard
@@ -494,7 +494,7 @@ export default function AdminPage() {
                         {entry.caseId && (
                           <button
                             type="button"
-                            onClick={() => router.push(`/?case=${entry.caseId}`)}
+                            onClick={() => router.push(`/dashboard?case=${entry.caseId}`)}
                             className="mt-1 text-[11px] font-mono text-brand-700 hover:underline"
                           >
                             case {entry.caseId.slice(0, 8)}

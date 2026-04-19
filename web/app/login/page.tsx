@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) router.replace(user.onboardingComplete ? "/" : "/onboarding");
+    if (!loading && user) router.replace(user.onboardingComplete ? "/dashboard" : "/onboarding");
   }, [user, loading, router]);
 
   async function onSubmit(e: React.FormEvent) {
@@ -24,7 +24,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const u = await login(email.trim(), password);
-      router.replace(u.onboardingComplete ? "/" : "/onboarding");
+      router.replace(u.onboardingComplete ? "/dashboard" : "/onboarding");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "login failed");
     } finally {
