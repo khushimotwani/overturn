@@ -10,12 +10,12 @@ interface Props {
 }
 
 const AGENTS = [
-  { key: "watcher", label: "Watcher", threshold: 0, color: "bg-ink-500", ring: "ring-ink-300" },
-  { key: "classifier", label: "Classifier", threshold: 1, color: "bg-brand-500", ring: "ring-brand-300" },
-  { key: "researcher", label: "Researcher", threshold: 2, color: "bg-plum-500", ring: "ring-plum-300" },
-  { key: "drafter", label: "Drafter", threshold: 4, color: "bg-ember-500", ring: "ring-ember-300" },
-  { key: "submitter", label: "Submitter", threshold: 7, color: "bg-moss-500", ring: "ring-moss-300" },
-  { key: "escalator", label: "Escalator", threshold: 8, color: "bg-rose-500", ring: "ring-rose-300" },
+  { key: "watcher", label: "Watch", letter: "W", threshold: 0, color: "bg-ink-500", ring: "ring-ink-300" },
+  { key: "classifier", label: "Classify", letter: "C", threshold: 1, color: "bg-brand-500", ring: "ring-brand-300" },
+  { key: "researcher", label: "Research", letter: "R", threshold: 2, color: "bg-plum-500", ring: "ring-plum-300" },
+  { key: "drafter", label: "Draft", letter: "D", threshold: 4, color: "bg-ember-500", ring: "ring-ember-300" },
+  { key: "submitter", label: "Submit", letter: "S", threshold: 7, color: "bg-moss-500", ring: "ring-moss-300" },
+  { key: "escalator", label: "Escalate", letter: "E", threshold: 8, color: "bg-rose-500", ring: "ring-rose-300" },
 ];
 
 export function AgentSwarm({ status, compact = false }: Props) {
@@ -75,7 +75,7 @@ export function AgentSwarm({ status, compact = false }: Props) {
           return (
             <motion.div
               key={a.key}
-              className="relative flex flex-col items-center gap-1 min-w-0"
+              className="relative flex flex-col items-center gap-1 flex-1 basis-0 min-w-0 px-0.5"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.04, duration: 0.25 }}
@@ -107,14 +107,13 @@ export function AgentSwarm({ status, compact = false }: Props) {
                       : { duration: 0.2 }
                   }
                 >
-                  {a.label[0]}
+                  {a.letter}
                 </motion.div>
               </div>
               {!compact && (
                 <span
                   className={[
-                    fontSize,
-                    "uppercase tracking-wider font-semibold transition-colors",
+                    "text-[9px] leading-[1.05] tracking-tight font-semibold transition-colors text-center w-full whitespace-normal break-words",
                     reached ? "text-ink-700" : "text-ink-400",
                     active ? "text-ink-900" : "",
                   ].join(" ")}

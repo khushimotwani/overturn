@@ -9,6 +9,7 @@ import {
   type Case,
   type CaseEvent,
 } from "@/lib/api";
+import { recommendMethod, methodLabel, type Method } from "@/lib/recommend";
 import { AgentSwarm } from "./AgentSwarm";
 import { CaseTypeBadge } from "./CaseTypeBadge";
 import { ClinicalTrialsCard } from "./ClinicalTrialsCard";
@@ -16,6 +17,7 @@ import { EventsTimeline } from "./EventsTimeline";
 import { PolicyBulletinCard } from "./PolicyBulletinCard";
 import { PrecedentList } from "./PrecedentList";
 import { StatusBadge } from "./StatusBadge";
+import { TrackingCard } from "./TrackingCard";
 import { VerifiedReviewersCard } from "./VerifiedReviewersCard";
 
 interface Props {
@@ -80,15 +82,31 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
     }
   }
 
-  async function doEscalate() {
-    setBusy("escalate");
+  async function doFightAgain() {
+    if (!confirm("Fight this denial again? We'll re-run research and draft a stronger appeal.")) return;
+    setBusy("fight");
     setResult(null);
     try {
-      const r = await api.escalateCase(c.id);
-      setResult(`Escalated to ${r.newTier.replace(/_/g, " ")}`);
+      const r = await api.fightAgain(c.id);
+      setResult(`New appeal drafted at tier ${r.newTier.replace(/_/g, " ")}. Approve it below to send.`);
       onChange();
     } catch (e) {
-      setResult(`Escalation failed: ${String(e)}`);
+      setResult(`Fight-again failed: ${String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function doDrop() {
+    if (!confirm("Drop this case? You can't undo this.")) return;
+    setBusy("drop");
+    setResult(null);
+    try {
+      await api.dropCase(c.id);
+      setResult("Case dropped.");
+      onChange();
+    } catch (e) {
+      setResult(`Drop failed: ${String(e)}`);
     } finally {
       setBusy(null);
     }
@@ -99,6 +117,7 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
   const bullets = c.research?.relevantPolicyClauses ?? [];
   const precs = c.research?.precedents ?? [];
   const reviewers = c.research?.verifiedReviewers ?? [];
+  const rec = recommendMethod(c);
 
   return (
     <aside className="card p-0 sticky top-[84px] overflow-hidden max-h-[calc(100vh-104px)] flex flex-col">
@@ -183,6 +202,7 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
           </section>
         )}
 
+        <TrackingCard caseData={c} />
         <PolicyBulletinCard clauses={bullets} />
         <PrecedentList precedents={precs} />
         <ClinicalTrialsCard trials={trials} />
@@ -266,33 +286,101 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
         </section>
       </div>
 
-      <footer className="border-t border-ink-100 bg-ink-50/50 p-4 space-y-2.5">
-        <div className="grid grid-cols-2 gap-2">
+      <footer className="border-t border-ink-100 bg-ink-50/50 p-4 space-y-3">
+        {c.status === "resolved_won" && (
+          <div className="rounded-xl border border-moss-400 bg-gradient-to-br from-moss-50 to-emerald-50 p-4 text-center">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-moss-700 mb-1">
+              Appeal overturned
+            </div>
+            <div className="display text-2xl font-bold text-moss-800 mb-1">
+              🎉 Congratulations
+            </div>
+            <div className="text-xs text-moss-700 leading-relaxed">
+              The insurer reversed the denial.
+              {c.recovered_amount != null && c.recovered_amount > 0 && (
+                <>
+                  {" "}
+                  <span className="font-bold">
+                    {formatCurrency(c.recovered_amount)}
+                  </span>{" "}
+                  recovered for you.
+                </>
+              )}
+            </div>
+          </div>
+        )}
+        {c.status === "resolved_lost" && (
+          <div className="rounded-xl border border-ember-300 bg-ember-50 p-3 space-y-3">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-ember-700 mb-1 text-center">
+                Denial upheld
+              </div>
+              <div className="text-xs text-ember-800 leading-relaxed text-center">
+                The insurer didn't budge. What do you want to do next?
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={doFightAgain}
+                disabled={busy !== null}
+                className="bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-3 py-2 rounded-lg disabled:opacity-50 shadow-card"
+              >
+                {busy === "fight" ? "Rebuilding…" : "Fight again"}
+              </button>
+              <button
+                type="button"
+                onClick={doDrop}
+                disabled={busy !== null}
+                className="bg-white border border-ink-200 text-ink-700 hover:bg-ink-50 text-xs font-semibold px-3 py-2 rounded-lg disabled:opacity-50"
+              >
+                {busy === "drop" ? "Dropping…" : "Drop this case"}
+              </button>
+            </div>
+            <p className="text-[10px] text-ember-700/80 leading-relaxed text-center">
+              Fight again re-runs research and drafts a tougher appeal using
+              regulator-level arguments.
+            </p>
+          </div>
+        )}
+
+        <div>
+          <div className="flex items-baseline justify-between mb-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
+              Send this appeal
+            </span>
+            <span className="text-[10px] text-ink-400">
+              {rec.insurerMatched ? "Matched to insurer" : "Default pick"}
+            </span>
+          </div>
           <Action
-            label="Mail via Lob"
+            label={`Send via ${methodLabel(rec.method)}  ·  Recommended`}
             primary
-            disabled={!c.drafted_appeal_text || busy !== null}
-            onClick={() => doSubmit("certified_mail")}
+            disabled={!c.drafted_appeal_text || busy !== null || c.submitted_at !== null}
+            onClick={() => doSubmit(rec.method)}
             busy={busy === "submit"}
           />
-          <Action
-            label="Fax via Phaxio"
-            disabled={!c.drafted_appeal_text || busy !== null}
-            onClick={() => doSubmit("fax")}
-          />
-          <Action
-            label="Portal · OpenClaw"
-            disabled={!c.drafted_appeal_text || busy !== null}
-            onClick={() => doSubmit("portal")}
-          />
-          <Action
-            label="Escalate tier"
-            tone="warn"
-            disabled={c.escalation_tier === "state_attorney_general" || busy !== null}
-            onClick={doEscalate}
-            busy={busy === "escalate"}
-          />
+          <p className="text-[10px] text-ink-500 mt-1.5 leading-relaxed">{rec.reason}</p>
+          <details className="mt-2 group">
+            <summary className="text-[10px] font-semibold text-ink-500 cursor-pointer hover:text-ink-800 list-none flex items-center gap-1">
+              <span className="transition-transform group-open:rotate-90">›</span>
+              Use a different delivery method
+            </summary>
+            <div className="grid grid-cols-3 gap-2 mt-2">
+              {(["certified_mail", "fax", "portal"] as Method[])
+                .filter((m) => m !== rec.method)
+                .map((m) => (
+                  <Action
+                    key={m}
+                    label={methodLabel(m)}
+                    disabled={!c.drafted_appeal_text || busy !== null || c.submitted_at !== null}
+                    onClick={() => doSubmit(m)}
+                  />
+                ))}
+            </div>
+          </details>
         </div>
+
         {c.tracking_number && (
           <div className="text-[11px] text-ink-600 flex items-center gap-2">
             <span className="font-semibold">Tracking:</span>
@@ -343,7 +431,7 @@ function Action({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`${cls} disabled:bg-ink-200 disabled:text-ink-400 disabled:border-ink-100 text-xs font-semibold px-3 py-2 rounded-lg transition-all shadow-card disabled:shadow-none flex items-center justify-center gap-1.5`}
+      className={`${cls} disabled:bg-ink-200 disabled:text-ink-400 disabled:border-ink-100 text-xs font-semibold px-3 py-2 rounded-lg transition-all shadow-card disabled:shadow-none flex items-center justify-center gap-1.5 w-full`}
     >
       {busy && (
         <span className="h-3 w-3 rounded-full border-2 border-white/40 border-t-white animate-spin" />

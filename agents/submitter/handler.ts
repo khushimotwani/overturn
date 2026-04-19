@@ -4,6 +4,7 @@ import { createLogger } from "../../shared/logger";
 import { config } from "../../shared/config";
 import { lookupInsurer } from "../../shared/insurer-addresses";
 import type { Classification } from "../../shared/types";
+import { renderAppealPdf } from "../../shared/pdf";
 
 const log = createLogger("submitter");
 
@@ -93,8 +94,7 @@ async function submitViaLob(
   user: Record<string, unknown> | null,
 ): Promise<string> {
   if (!config.LOB_API_KEY) {
-    log.warn("LOB_API_KEY not set — returning mock tracking number");
-    return `MOCK-${Date.now()}-CERT`;
+    throw new Error("LOB_API_KEY not set. Add a Lob key to .env to send certified mail.");
   }
 
   const contact = lookupInsurer(classification?.insurer ?? "");
@@ -158,27 +158,27 @@ async function submitViaFax(
     return submitViaPhaxio(appealText, contact.fax);
   }
 
-  log.warn("No fax provider configured (set SINCH_FAX_* or PHAXIO_*) — returning mock fax confirmation");
-  return `MOCK-FAX-${Date.now()}`;
+  throw new Error(
+    "No fax provider configured. Set SINCH_FAX_KEY_ID/SECRET/PROJECT_ID or PHAXIO_API_KEY/SECRET in .env.",
+  );
 }
 
 async function submitViaSinch(appealText: string, faxNumber: string): Promise<string> {
   const auth = btoa(`${config.SINCH_FAX_KEY_ID}:${config.SINCH_FAX_KEY_SECRET}`);
   const url = `https://fax.api.sinch.com/v3/projects/${config.SINCH_FAX_PROJECT_ID}/faxes`;
 
-  const body: Record<string, unknown> = {
-    to: faxNumber,
-    contentText: appealText,
-  };
-  if (config.SINCH_FAX_FROM) body.from = config.SINCH_FAX_FROM;
+  // Sinch v3 rejects text/html bodies; it wants a real document upload.
+  const pdfBytes = await renderAppealPdf(appealText, "Healthcare Appeal Letter");
+
+  const form = new FormData();
+  form.append("to", faxNumber);
+  if (config.SINCH_FAX_FROM) form.append("from", config.SINCH_FAX_FROM);
+  form.append("file", new Blob([pdfBytes], { type: "application/pdf" }), "appeal.pdf");
 
   const response = await fetch(url, {
     method: "POST",
-    headers: {
-      Authorization: `Basic ${auth}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
+    headers: { Authorization: `Basic ${auth}` },
+    body: form,
   });
 
   if (!response.ok) {
@@ -186,7 +186,7 @@ async function submitViaSinch(appealText: string, faxNumber: string): Promise<st
     throw new Error(`Sinch Fax API error (${response.status}): ${text}`);
   }
 
-  const data = (await response.json()) as { id?: string };
+  const data = (await response.json()) as { id?: string; status?: string };
   if (!data.id) {
     throw new Error(`Sinch Fax returned no id: ${JSON.stringify(data)}`);
   }
@@ -194,10 +194,11 @@ async function submitViaSinch(appealText: string, faxNumber: string): Promise<st
 }
 
 async function submitViaPhaxio(appealText: string, faxNumber: string): Promise<string> {
+  const pdfBytes = await renderAppealPdf(appealText, "Healthcare Appeal Letter");
+
   const form = new FormData();
   form.append("to", faxNumber);
-  form.append("string_data", appealText);
-  form.append("string_data_type", "text");
+  form.append("file", new Blob([pdfBytes], { type: "application/pdf" }), "appeal.pdf");
 
   const auth = btoa(`${config.PHAXIO_API_KEY}:${config.PHAXIO_API_SECRET}`);
 
@@ -270,45 +271,72 @@ function escapeHtml(s: string): string {
 }
 
 async function submitViaPortal(caseId: string): Promise<string> {
-  const { runOpenClawAgent, openClawHealthCheck } = await import("../../shared/browser");
-
-  if (!(await openClawHealthCheck())) {
-    log.warn("OpenClaw gateway unreachable — returning mock confirmation", { caseId });
-    return `MOCK-PORTAL-${Date.now()}`;
-  }
-
-  const [caseRow] = await sql`SELECT classification, drafted_appeal_text FROM cases WHERE id = ${caseId}`;
+  const [caseRow] = await sql`
+    SELECT classification, drafted_appeal_text, user_id FROM cases WHERE id = ${caseId}
+  `;
   if (!caseRow) throw new Error(`Case ${caseId} not found`);
 
-  const classification = caseRow.classification as { insurer: string };
+  const classification = caseRow.classification as Classification | null;
   const appealText = caseRow.drafted_appeal_text as string;
+  const userId = caseRow.user_id as string;
+  const contact = lookupInsurer(classification?.insurer ?? "");
 
-  const portalUrl = getPortalUrl(classification.insurer);
-  const instructions = `Log in with stored credentials. Navigate to the appeals submission form. Paste the following appeal text into the submission field and submit:\n\n${appealText.slice(0, 2000)}`;
+  // Render the appeal as a PDF the member can upload straight into the
+  // insurer's portal. Email the PDF + the portal deep-link to the member
+  // so there's a real deliverable with a real tracking id (Resend id).
+  const pdfBytes = await renderAppealPdf(appealText, "Healthcare Appeal Letter");
 
-  // Even when the gateway is reachable, the embedded agent can still fail
-  // on unpaired / un-authed local installs. Fall through to a mock
-  // confirmation so the pipeline keeps moving for demo + dev, and the error
-  // is logged for operators.
-  try {
-    const result = await runOpenClawAgent({ portalUrl, instructions });
-    const confirmationMatch = result.match(/([A-Z0-9-]{8,})\s*$/m);
-    return confirmationMatch?.[1] ?? `PORTAL-${Date.now()}`;
-  } catch (err) {
-    log.warn("OpenClaw agent run failed — returning mock confirmation", {
-      caseId,
-      error: String(err),
-    });
-    return `MOCK-PORTAL-${Date.now()}`;
-  }
-}
+  const [userRow] = await sql`SELECT email, display_name FROM users WHERE id = ${userId}`;
+  if (!userRow) throw new Error(`User ${userId} not found`);
+  const memberEmail = userRow.email as string;
+  const portalUrl = contact.portalUrl ?? "https://www.google.com/search?q=insurer+appeals+portal";
 
-function getPortalUrl(insurer: string): string {
-  const normalized = insurer.toLowerCase();
-  if (normalized.includes("anthem")) return "https://www.anthem.com/provider";
-  if (normalized.includes("united")) return "https://provider.uhc.com";
-  if (normalized.includes("aetna")) return "https://www.aetna.com/provider";
-  if (normalized.includes("cigna")) return "https://cignaforhcp.cigna.com";
-  if (normalized.includes("blue")) return "https://provider.bcbs.com";
-  return "https://example.com/insurer-portal";
+  const { send } = await import("../../shared/email");
+  const subject = `Your Overturn appeal is ready to upload — ${contact.name}`;
+  const text = [
+    `Your appeal letter is attached as a PDF.`,
+    ``,
+    `Upload it to ${contact.name}'s member portal: ${portalUrl}`,
+    ``,
+    `If the portal is down or you prefer, you can also:`,
+    `- Fax to ${contact.fax ?? "—"}`,
+    `- Mail to ${contact.mailName}, ${contact.address1}, ${contact.city}, ${contact.state} ${contact.zip}`,
+    ``,
+    `The full text of the appeal is below for your records.`,
+    ``,
+    `———`,
+    appealText,
+  ].join("\n");
+  const html = `
+    <p>Your appeal letter is attached as a PDF and ready to upload.</p>
+    <p><a href="${portalUrl}" style="background:#1f6f4a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;">Open ${contact.name} portal →</a></p>
+    <p>If the portal is down:<br/>
+    Fax: <code>${contact.fax ?? "—"}</code><br/>
+    Mail: ${contact.mailName}, ${contact.address1}, ${contact.city}, ${contact.state} ${contact.zip}</p>
+    <p>Tracking id: <code>PORTAL-${caseId.slice(0, 8).toUpperCase()}</code></p>
+  `;
+
+  const result = await send({
+    to: memberEmail,
+    subject,
+    html,
+    text,
+    attachments: [
+      {
+        filename: "appeal.pdf",
+        content: pdfBytes,
+        contentType: "application/pdf",
+      },
+    ],
+  });
+
+  if (!result.ok) throw new Error("Portal delivery (email) failed");
+  const tracking = result.id ? `PORTAL-${result.id}` : `PORTAL-${caseId.slice(0, 8).toUpperCase()}`;
+  log.info("Portal appeal delivered via email", {
+    caseId,
+    to: memberEmail,
+    portalUrl,
+    resendId: result.id ?? null,
+  });
+  return tracking;
 }

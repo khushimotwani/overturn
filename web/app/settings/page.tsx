@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "../../components/AuthProvider";
+import { KnotConnect } from "../../components/KnotConnect";
 import { TopNav } from "../../components/TopNav";
 import { api, type UserSettings } from "../../lib/api";
 
@@ -163,11 +164,23 @@ export default function SettingsPage() {
                 window.location.href = data.url;
               }}
             />
-            <IntegrationCard
-              name="Knot"
-              desc="Flag medical card charges"
-              connected={!!settings?.hasKnot}
-            />
+            <div className="rounded-xl border border-ink-200 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <div className="font-semibold text-ink-900 text-sm">Knot</div>
+                  <div className="text-xs text-ink-500">
+                    Link medical cards to flag suspicious charges.
+                  </div>
+                </div>
+                {settings?.hasKnot && (
+                  <span className="chip bg-moss-50 text-moss-700 ring-1 ring-moss-100">
+                    <span className="h-1.5 w-1.5 rounded-full bg-moss-500" />
+                    Linked
+                  </span>
+                )}
+              </div>
+              <KnotConnect />
+            </div>
           </div>
         </section>
 

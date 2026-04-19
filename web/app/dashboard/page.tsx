@@ -7,9 +7,11 @@ import { AgentSwarm } from "@/components/AgentSwarm";
 import { useAuth } from "@/components/AuthProvider";
 import { CaseDetail } from "@/components/CaseDetail";
 import { CaseTypeBadge } from "@/components/CaseTypeBadge";
+import { DashboardInsights } from "@/components/DashboardInsights";
 import { Hero } from "@/components/Hero";
 import { IngestPanel } from "@/components/IngestPanel";
 import { KnotPanel } from "@/components/KnotPanel";
+import { LiveActivity } from "@/components/LiveActivity";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TopNav } from "@/components/TopNav";
 import {
@@ -135,6 +137,8 @@ export default function Page() {
       <main className="mx-auto max-w-7xl px-6 py-6 space-y-6">
         <Hero stats={stats} loading={loading} cases={cases} />
 
+        {cases.length > 0 && <DashboardInsights cases={cases} />}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="lg:col-span-2 space-y-5">
             <IngestPanel onIngested={refresh} />
@@ -255,7 +259,7 @@ export default function Page() {
             </section>
           </div>
 
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-1 space-y-5">
             {selectedCase ? (
               <CaseDetail
                 caseData={selectedCase}
@@ -264,7 +268,10 @@ export default function Page() {
                 onChange={refresh}
               />
             ) : (
-              <DetailPlaceholder />
+              <>
+                <DetailPlaceholder />
+                <LiveActivity cases={cases} onSelect={setSelected} />
+              </>
             )}
           </div>
         </div>

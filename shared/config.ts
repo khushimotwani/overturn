@@ -35,7 +35,12 @@ const ConfigSchema = z.object({
 
   // Knot
   KNOT_API_KEY: z.string().optional(),
-  KNOT_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
+  KNOT_CLIENT_ID: z.string().optional(),
+  KNOT_CLIENT_SECRET: z.string().optional(),
+  KNOT_ENV: z
+    .enum(["sandbox", "development", "production"])
+    .default("development")
+    .transform((v) => (v === "sandbox" ? "development" : v)),
 
   // OpenClaw (local gateway)
   OPENCLAW_GATEWAY_URL: z.string().default("ws://127.0.0.1:18789"),
@@ -43,6 +48,7 @@ const ConfigSchema = z.object({
   // Resend (transactional email)
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM: z.string().default("Overturn <notifications@overturn.local>"),
+  RESEND_OWNER_EMAIL: z.string().email().optional(),
 
   // Auth
   AUTH_SECRET: z

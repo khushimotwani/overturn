@@ -236,9 +236,57 @@ export const api = {
     json<{ caseId: string; newTier: string }>(`/api/cases/${id}/escalate`, {
       method: "POST",
     }),
+  overturnCase: (id: string, opts?: { recoveredAmount?: number; note?: string }) =>
+    json<{ overturned: boolean; recoveredAmount: number }>(
+      `/api/cases/${id}/overturn`,
+      { method: "POST", body: JSON.stringify(opts ?? {}) },
+    ),
+  upholdCase: (id: string, opts?: { reason?: string }) =>
+    json<{ upheld: boolean }>(`/api/cases/${id}/uphold`, {
+      method: "POST",
+      body: JSON.stringify(opts ?? {}),
+    }),
+  fightAgain: (id: string) =>
+    json<{ ok: boolean; newTier: string; draftedPreview?: string }>(
+      `/api/cases/${id}/fight-again`,
+      { method: "POST" },
+    ),
+  dropCase: (id: string) =>
+    json<{ ok: boolean }>(`/api/cases/${id}/drop`, { method: "POST" }),
+  knotSession: () =>
+    json<{
+      session: string;
+      externalUserId: string;
+      clientId: string | null;
+      environment: string;
+    }>(`/api/watchers/knot/session`, { method: "POST" }),
+  knotLinkMerchant: (merchantId: number, merchantName?: string) =>
+    json<{ ok: boolean }>(`/api/watchers/knot/link`, {
+      method: "POST",
+      body: JSON.stringify({ merchantId, merchantName }),
+    }),
+  knotMerchants: () =>
+    json<{
+      merchants: Array<{
+        merchantId: number;
+        merchantName: string | null;
+        linkedAt: string;
+        lastSyncedAt: string | null;
+      }>;
+    }>(`/api/watchers/knot/merchants`).then((r) => r.merchants),
   knotPreview: () =>
     json<{ transactions: KnotTxPreview[] }>(`/api/demo/knot/preview`).then(
       (r) => r.transactions,
+    ),
+  knotSimulate: (body: {
+    merchant?: string;
+    amount?: number;
+    mcc?: string;
+    reason?: string;
+  } = {}) =>
+    json<{ caseId: string; status: string; merchant: string; amount: number }>(
+      `/api/demo/knot/simulate`,
+      { method: "POST", body: JSON.stringify(body) },
     ),
   pollGmail: () =>
     json<{ processed: number }>(`/api/watchers/gmail/poll`, { method: "POST" }),

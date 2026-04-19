@@ -11,7 +11,7 @@ import {
 import {
   formatAsIngestText,
   isLikelySurpriseBill,
-  listTransactions,
+  listTransactionsForMerchants,
 } from "../../shared/knot";
 import {
   formatAsIngestText as formatImessageAsIngestText,
@@ -214,9 +214,18 @@ export async function handleKnotCheck(
     const knotUserId = u.knot_user_id as string;
     const lastAt = u.knot_last_transaction_at as Date | null;
 
+    const merchants = await sql<{ merchant_id: number }[]>`
+      SELECT merchant_id FROM knot_linked_merchants WHERE user_id = ${u.id}
+    `;
+    const merchantIds = merchants.map((m) => Number(m.merchant_id));
+    if (merchantIds.length === 0) {
+      log.info("No linked Knot merchants for user; skipping", { userId: u.id });
+      continue;
+    }
+
     let txs;
     try {
-      txs = await listTransactions(knotUserId, lastAt?.toISOString());
+      txs = await listTransactionsForMerchants(knotUserId, merchantIds);
     } catch (err) {
       log.error("Knot list failed", { userId: u.id, error: String(err) });
       continue;

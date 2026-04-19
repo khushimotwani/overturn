@@ -47,9 +47,18 @@ export function EventsTimeline({ events }: Props) {
     return <div className="text-xs text-ink-400 italic">No pipeline events yet.</div>;
   }
 
+  const deduped: CaseEvent[] = [];
+  const seen = new Set<string>();
+  for (const e of events) {
+    const k = `${e.agent_name}:${e.event_type}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    deduped.push(e);
+  }
+
   return (
     <ol className="relative space-y-3 before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-0.5 before:bg-ink-100">
-      {events.map((e) => {
+      {deduped.map((e) => {
         const meta = AGENT_META[e.agent_name] ?? { color: "bg-ink-400", label: e.agent_name };
         const s = summary(e);
         return (

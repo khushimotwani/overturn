@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { PendingApprovalQueue } from "@/components/PendingApprovalQueue";
 import { TopNav } from "@/components/TopNav";
 import { ApiError, api } from "@/lib/api";
 
@@ -311,6 +312,8 @@ export default function AdminPage() {
             ← back to dashboard
           </motion.button>
         </motion.header>
+
+        <PendingApprovalQueue />
 
         <section className="card p-5">
           <div className="flex items-center justify-between mb-3">

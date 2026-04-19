@@ -1,10 +1,15 @@
 import { config } from "./config";
 
-// Thin client for Knot's transaction-retrieval API.
-// Docs: https://docs.knotapi.com/docs/transaction-api
-// We use Knot to pull card/bank transactions for a user and surface
-// medical charges that may represent out-of-network, surprise, or
-// erroneous billing worth appealing.
+// Thin client for Knot's Transaction API (development + production).
+// Docs: https://docs.knotapi.com
+//
+// Real flow:
+//   1. Backend POST /session/create → { session } token
+//   2. Frontend hands token to Knot Link SDK; user links a merchant account
+//   3. Backend POST /transactions/sync with { external_user_id, merchant_id }
+//      → { transactions, next_cursor }
+//
+// No SDK — plain fetch with HTTP Basic (client_id:secret).
 
 export interface KnotTransaction {
   id: string;
@@ -17,71 +22,139 @@ export interface KnotTransaction {
   status?: string;
 }
 
-interface KnotListResponse {
+interface SyncResponse {
+  merchant?: { id: number; name: string };
   transactions?: Array<{
     id?: string;
-    date?: string;
+    external_id?: string;
     datetime?: string;
-    amount?: { value?: number; currency?: string } | number;
-    merchant?: { name?: string; category_code?: string };
+    date?: string;
+    price?: { total?: number; currency?: string; sub_total?: number };
+    total?: number;
+    amount?: number | { value?: number; currency?: string };
+    merchant?: { name?: string; category?: string; category_code?: string };
     description?: string;
     status?: string;
+    order_status?: string;
+    products?: Array<{ name?: string; description?: string; price?: { total?: number } }>;
   }>;
+  next_cursor?: string | null;
 }
 
 function baseUrl(): string {
   return config.KNOT_ENV === "production"
     ? "https://production.knotapi.com"
-    : "https://sandbox.knotapi.com";
+    : "https://development.knotapi.com";
 }
 
 function authHeader(): string {
-  if (!config.KNOT_API_KEY) {
-    throw new Error("KNOT_API_KEY not set. Add it to .env to enable Knot transaction ingestion.");
+  if (config.KNOT_CLIENT_ID && config.KNOT_CLIENT_SECRET) {
+    const basic = Buffer.from(
+      `${config.KNOT_CLIENT_ID}:${config.KNOT_CLIENT_SECRET}`,
+    ).toString("base64");
+    return `Basic ${basic}`;
   }
-  return `Bearer ${config.KNOT_API_KEY}`;
+  if (config.KNOT_API_KEY) {
+    return `Bearer ${config.KNOT_API_KEY}`;
+  }
+  throw new Error(
+    "Knot credentials missing. Set KNOT_CLIENT_ID + KNOT_CLIENT_SECRET (preferred) or KNOT_API_KEY in .env.",
+  );
 }
 
-export async function listTransactions(
-  knotUserId: string,
-  sinceIso?: string,
-): Promise<KnotTransaction[]> {
-  const url = new URL("/v1/transactions", baseUrl());
-  url.searchParams.set("user_id", knotUserId);
-  if (sinceIso) url.searchParams.set("after", sinceIso);
-
-  const res = await fetch(url.toString(), {
-    headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+async function knotFetch<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(new URL(path, baseUrl()).toString(), {
+    method: "POST",
+    headers: {
+      Authorization: authHeader(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
   });
-
+  const text = await res.text();
   if (!res.ok) {
-    throw new Error(`Knot API ${res.status}: ${await res.text()}`);
+    throw new Error(`Knot API ${path} ${res.status}: ${text.slice(0, 400)}`);
   }
+  return JSON.parse(text) as T;
+}
 
-  const data = (await res.json()) as KnotListResponse;
+// Create a Knot Link session. `type` is "transaction_link" for the
+// Transaction API. The returned session token is passed to the Knot Link
+// SDK on the frontend to open the auth iframe.
+export async function createSession(
+  externalUserId: string,
+  type: "transaction_link" | "card_switcher" = "transaction_link",
+): Promise<{ session: string }> {
+  return knotFetch("/session/create", { type, external_user_id: externalUserId });
+}
+
+// Sync transactions for a linked merchant. merchant_id is assigned by Knot
+// after the user completes the Link flow for that merchant.
+export async function syncTransactions(
+  externalUserId: string,
+  merchantId: number,
+  cursor?: string,
+): Promise<{ merchant: { id: number; name: string }; transactions: KnotTransaction[]; nextCursor: string | null }> {
+  const body: Record<string, unknown> = {
+    external_user_id: externalUserId,
+    merchant_id: merchantId,
+    limit: 50,
+  };
+  if (cursor) body.cursor = cursor;
+
+  const data = await knotFetch<SyncResponse>("/transactions/sync", body);
+  const merchant = data.merchant ?? { id: merchantId, name: `Merchant ${merchantId}` };
   const rows = data.transactions ?? [];
 
-  return rows.map((r) => {
-    const amount = typeof r.amount === "number" ? r.amount : (r.amount?.value ?? 0);
-    const currency = typeof r.amount === "number" ? "USD" : (r.amount?.currency ?? "USD");
+  const transactions = rows.map((r) => {
+    const amount =
+      typeof r.amount === "number"
+        ? r.amount
+        : typeof r.amount === "object"
+          ? (r.amount?.value ?? 0)
+          : (r.price?.total ?? r.total ?? 0);
+    const currency =
+      typeof r.amount === "object" ? (r.amount?.currency ?? "USD") : (r.price?.currency ?? "USD");
+    const description =
+      r.description ??
+      r.products?.map((p) => p.name).filter(Boolean).join(", ") ??
+      undefined;
     return {
-      id: r.id ?? crypto.randomUUID(),
-      date: r.date ?? r.datetime ?? new Date().toISOString(),
-      amount,
+      id: r.id ?? r.external_id ?? crypto.randomUUID(),
+      date: r.datetime ?? r.date ?? new Date().toISOString(),
+      amount: Number(amount) || 0,
       currency,
-      merchantName: r.merchant?.name ?? "Unknown merchant",
+      merchantName: r.merchant?.name ?? merchant.name,
       merchantCategoryCode: r.merchant?.category_code,
-      description: r.description,
-      status: r.status,
-    };
+      description,
+      status: r.order_status ?? r.status,
+    } satisfies KnotTransaction;
   });
+
+  return { merchant, transactions, nextCursor: data.next_cursor ?? null };
+}
+
+// Back-compat shim: earlier code called listTransactions(knotUserId).
+// It now maps to syncing every merchant the user has linked. Callers
+// should pass the list of merchant_ids from the DB.
+export async function listTransactionsForMerchants(
+  externalUserId: string,
+  merchantIds: number[],
+): Promise<KnotTransaction[]> {
+  const out: KnotTransaction[] = [];
+  for (const mid of merchantIds) {
+    try {
+      const { transactions } = await syncTransactions(externalUserId, mid);
+      out.push(...transactions);
+    } catch (err) {
+      // One bad merchant should not abort the whole poll.
+      console.warn(`[knot] sync failed for merchant ${mid}: ${String(err).slice(0, 160)}`);
+    }
+  }
+  return out;
 }
 
 // MCCs that indicate medical services; source: ISO 18245 (commonly used by card networks).
-// 8011 doctors, 8021 dentists, 8031 osteopaths, 8041 chiropractors, 8042 optometrists,
-// 8043 opticians, 8049 podiatrists, 8050 nursing/personal care, 8062 hospitals,
-// 8071 labs, 8099 other medical services, 5912 drug stores/pharmacies,
-// 4119 ambulance, 5975 hearing aids, 5976 orthopedic goods.
 const MEDICAL_MCCS = new Set([
   "8011",
   "8021",
@@ -128,15 +201,14 @@ export function isLikelyMedicalCharge(tx: KnotTransaction): boolean {
   return MEDICAL_KEYWORDS.some((kw) => haystack.includes(kw));
 }
 
-// Surprise-bill heuristic: a medical charge that's large enough and
-// recent enough to deserve a review. Tuned conservatively.
 export function isLikelySurpriseBill(tx: KnotTransaction): boolean {
   return isLikelyMedicalCharge(tx) && tx.amount >= 250;
 }
 
 export function formatAsIngestText(tx: KnotTransaction): string {
   return [
-    `Transaction from Knot (${config.KNOT_ENV}):`,
+    `Flagged healthcare charge from Knot TransactionLink.`,
+    ``,
     `Merchant: ${tx.merchantName}`,
     `Date: ${tx.date}`,
     `Amount: ${tx.currency} ${tx.amount.toFixed(2)}`,

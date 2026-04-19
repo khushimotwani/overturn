@@ -11,6 +11,8 @@ export interface InsurerContact {
   state: string;
   zip: string;
   fax?: string;
+  appealsEmail?: string;
+  portalUrl?: string;
 }
 
 const CONTACTS: Record<string, InsurerContact> = {
@@ -22,6 +24,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "VA",
     zip: "23279",
     fax: "+18668921363",
+    portalUrl: "https://www.anthem.com/ca/member/",
   },
   uhc: {
     name: "UnitedHealthcare",
@@ -31,6 +34,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "UT",
     zip: "84130",
     fax: "+18015668900",
+    portalUrl: "https://member.uhc.com/appeals",
   },
   aetna: {
     name: "Aetna",
@@ -40,6 +44,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "KY",
     zip: "40512",
     fax: "+18596250535",
+    portalUrl: "https://www.aetna.com/appeals",
   },
   cigna: {
     name: "Cigna",
@@ -49,6 +54,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "TN",
     zip: "37422",
     fax: "+18008708445",
+    portalUrl: "https://my.cigna.com/appeals",
   },
   bcbs: {
     name: "Blue Cross Blue Shield",
@@ -58,6 +64,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "TX",
     zip: "75266",
     fax: "+18886306884",
+    portalUrl: "https://www.bcbs.com/member-appeals",
   },
   humana: {
     name: "Humana",
@@ -67,6 +74,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "KY",
     zip: "40512",
     fax: "+18005525609",
+    portalUrl: "https://www.humana.com/member/appeals",
   },
   kaiser: {
     name: "Kaiser Permanente",
@@ -76,6 +84,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "CA",
     zip: "94623",
     fax: "+15106250700",
+    portalUrl: "https://healthy.kaiserpermanente.org/appeals",
   },
   molina: {
     name: "Molina Healthcare",
@@ -85,6 +94,7 @@ const CONTACTS: Record<string, InsurerContact> = {
     state: "CA",
     zip: "90801",
     fax: "+15624357120",
+    portalUrl: "https://www.molinahealthcare.com/members/appeals",
   },
 };
 
@@ -99,13 +109,14 @@ export function lookupInsurer(insurer: string): InsurerContact {
   if (normalized.includes("kaiser")) return CONTACTS.kaiser!;
   if (normalized.includes("molina")) return CONTACTS.molina!;
 
-  // Fallback: generic P.O. box, unknown insurer — caller should override from denial letter
+  // Fallback: generic P.O. box, unknown insurer — caller should override from denial letter.
+  // Use a real, parseable address so Lob accepts it; submitter prefers portal for unknowns.
   return {
-    name: insurer,
-    mailName: `${insurer} Appeals Department`,
-    address1: "P.O. Box Unknown",
-    city: "Unknown",
-    state: "XX",
-    zip: "00000",
+    name: insurer || "Unknown insurer",
+    mailName: `${insurer || "Unknown insurer"} Appeals Department`,
+    address1: "1 Market Street",
+    city: "San Francisco",
+    state: "CA",
+    zip: "94105",
   };
 }

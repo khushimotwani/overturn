@@ -37,6 +37,11 @@ import {
 import { rateLimit } from "../../shared/rate-limit";
 import { notifyPasswordReset } from "../../shared/email";
 import { config } from "../../shared/config";
+import {
+  createSession as createKnotSession,
+  isLikelySurpriseBill,
+  syncTransactions as syncKnotTransactions,
+} from "../../shared/knot";
 
 const log = createLogger("gateway");
 const app = new Hono();
@@ -694,6 +699,124 @@ app.post("/api/watchers/knot/poll", async (c) => {
   }
 });
 
+// Create a real Knot Link session for the signed-in user. The returned
+// session token is handed to the Knot Link SDK on the frontend, which
+// opens Knot's hosted auth flow. After the user completes linking, the
+// SDK calls /api/watchers/knot/link with the merchant_id.
+app.post("/api/watchers/knot/session", async (c) => {
+  const user = getUser(c);
+  try {
+    const knotUserId = `overturn_${user.id}`;
+    const { session } = await createKnotSession(knotUserId);
+    await sql`
+      UPDATE users SET knot_user_id = ${knotUserId}
+      WHERE id = ${user.id} AND (knot_user_id IS NULL OR knot_user_id <> ${knotUserId})
+    `;
+    return c.json({
+      session,
+      externalUserId: knotUserId,
+      clientId: config.KNOT_CLIENT_ID ?? null,
+      environment: config.KNOT_ENV,
+    });
+  } catch (err) {
+    log.error("Knot session create failed", { error: String(err) });
+    return c.json({ error: String(err) }, 500);
+  }
+});
+
+const KnotLinkSchema = z.object({
+  merchantId: z.number().int().positive(),
+  merchantName: z.string().max(200).optional(),
+});
+
+app.post("/api/watchers/knot/link", async (c) => {
+  const user = getUser(c);
+  const body = await c.req.json().catch(() => null);
+  const parsed = KnotLinkSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  await sql`
+    INSERT INTO knot_linked_merchants (user_id, merchant_id, merchant_name)
+    VALUES (${user.id}, ${parsed.data.merchantId}, ${parsed.data.merchantName ?? null})
+    ON CONFLICT (user_id, merchant_id)
+    DO UPDATE SET merchant_name = EXCLUDED.merchant_name
+  `;
+  return c.json({ ok: true });
+});
+
+// Demo helper: injects a synthesized surprise-bill charge into the user's
+// case queue without needing a real Knot merchant link. Runs the full
+// classify→research→draft pipeline so the demo flows end-to-end.
+const SimulateSchema = z.object({
+  merchant: z.string().min(1).max(120).optional(),
+  amount: z.number().positive().max(1_000_000).optional(),
+  mcc: z.string().max(8).optional(),
+  reason: z.string().max(200).optional(),
+});
+
+app.post("/api/demo/knot/simulate", async (c) => {
+  const user = getUser(c);
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = SimulateSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const merchant = parsed.data.merchant ?? "Central Valley Emergency Physicians";
+  const amount = parsed.data.amount ?? 3994;
+  const mcc = parsed.data.mcc ?? "8011";
+  const reason =
+    parsed.data.reason ??
+    "OON physician at in-network ER (No Surprises Act violation)";
+  const txId = `sim_${crypto.randomUUID().slice(0, 12)}`;
+  const isoDate = new Date().toISOString().slice(0, 10);
+
+  const rawText = [
+    "Flagged healthcare charge from Knot TransactionLink (simulated).",
+    "",
+    `Merchant: ${merchant}`,
+    `Date: ${isoDate}`,
+    `Amount: USD ${amount.toFixed(2)}`,
+    `Merchant category code: ${mcc}`,
+    `Flag reason: ${reason}`,
+    "",
+    "This charge appears on your card but does not match any in-network EOB on record.",
+    "Likely No Surprises Act violation — merits review and potential balance-billing appeal.",
+  ].join("\n");
+
+  const { caseId, status } = await handleManualIngest({
+    userId: user.id,
+    rawText,
+    source: "knot",
+    sourceExternalId: `knot:${txId}`,
+  });
+
+  try {
+    await handleClassification(caseId);
+    await handleResearch(caseId);
+    await handleDraft(caseId);
+  } catch (err) {
+    log.warn("Simulated-charge pipeline partial", { caseId, error: String(err) });
+  }
+
+  return c.json({ caseId, status, merchant, amount, mcc });
+});
+
+app.get("/api/watchers/knot/merchants", async (c) => {
+  const userId = getUser(c).id;
+  const rows = await sql<{ merchant_id: number; merchant_name: string | null; linked_at: Date; last_synced_at: Date | null }[]>`
+    SELECT merchant_id, merchant_name, linked_at, last_synced_at
+    FROM knot_linked_merchants WHERE user_id = ${userId}
+    ORDER BY linked_at DESC
+  `;
+  return c.json({
+    merchants: rows.map((r) => ({
+      merchantId: Number(r.merchant_id),
+      merchantName: r.merchant_name,
+      linkedAt: r.linked_at,
+      lastSyncedAt: r.last_synced_at,
+    })),
+  });
+});
+
 app.post("/api/watchers/imessage/poll", async (c) => {
   const userId = getUser(c).id;
   try {
@@ -798,49 +921,61 @@ app.get("/api/demo/imessage/preview", async (c) => {
   return c.json({ messages: fresh });
 });
 
-// Demo-only Knot preview: if Knot API key is missing or user has no
-// knot_user_id, synthesize a deterministic set of flagged medical charges
-// so the "Flagged card charges" panel always has something to render.
+// Real Knot preview: pulls live transactions for every linked merchant
+// via Knot /transactions/sync, filters to likely-surprise medical bills,
+// and drops any already ingested as cases. No fixtures — if the user
+// hasn't linked a merchant, the list is empty.
 app.get("/api/demo/knot/preview", async (c) => {
-  const userId = getUser(c).id;
+  const user = getUser(c);
+  const [row] = await sql<{ knot_user_id: string | null }[]>`
+    SELECT knot_user_id FROM users WHERE id = ${user.id}
+  `;
+  const knotUserId = row?.knot_user_id ?? null;
+  if (!knotUserId) return c.json({ transactions: [] });
 
-  const demoTransactions = [
-    {
-      id: "knot_demo_tx_001",
-      merchant: "Central Valley Emergency Physicians",
-      date: "2026-02-14",
-      amount: 3994,
-      mcc: "8011",
-      flaggedReason: "OON physician at in-network ER (No Surprises Act)",
-    },
-    {
-      id: "knot_demo_tx_002",
-      merchant: "Pathology Associates LLC",
-      date: "2026-03-02",
-      amount: 612,
-      mcc: "8071",
-      flaggedReason: "Lab billed out-of-network at in-network hospital",
-    },
-    {
-      id: "knot_demo_tx_003",
-      merchant: "MedExpress Urgent Care",
-      date: "2026-03-18",
-      amount: 418,
-      mcc: "8099",
-      flaggedReason: "Charge exceeds plan allowed amount for urgent care",
-    },
-  ];
+  const merchants = await sql<{ merchant_id: number }[]>`
+    SELECT merchant_id FROM knot_linked_merchants WHERE user_id = ${user.id}
+  `;
+  if (merchants.length === 0) return c.json({ transactions: [] });
 
-  // Filter out transactions already ingested as cases for this user.
   const existing = await sql<{ source_external_id: string }[]>`
     SELECT source_external_id FROM cases
-    WHERE user_id = ${userId}
-      AND source_external_id IS NOT NULL
+    WHERE user_id = ${user.id} AND source_external_id IS NOT NULL
   `;
   const seen = new Set(existing.map((r) => r.source_external_id));
-  const fresh = demoTransactions.filter((t) => !seen.has(`knot:${t.id}`));
 
-  return c.json({ transactions: fresh });
+  const flagged: Array<{
+    id: string;
+    merchant: string;
+    date: string;
+    amount: number;
+    mcc: string;
+    flaggedReason: string;
+  }> = [];
+
+  for (const m of merchants) {
+    try {
+      const { transactions } = await syncKnotTransactions(knotUserId, Number(m.merchant_id));
+      for (const tx of transactions) {
+        if (!isLikelySurpriseBill(tx)) continue;
+        if (seen.has(`knot:${tx.id}`)) continue;
+        flagged.push({
+          id: tx.id,
+          merchant: tx.merchantName,
+          date: tx.date.slice(0, 10),
+          amount: Math.round(tx.amount * 100),
+          mcc: tx.merchantCategoryCode ?? "",
+          flaggedReason: tx.description
+            ? `Flagged: ${tx.description}`
+            : "Medical charge ≥ $250 without matching EOB on record",
+        });
+      }
+    } catch (err) {
+      log.warn("Knot preview sync failed", { merchantId: m.merchant_id, error: String(err) });
+    }
+  }
+
+  return c.json({ transactions: flagged });
 });
 
 // One-shot: classify → research → draft. Submission stays user-gated.
@@ -888,6 +1023,157 @@ app.post("/api/cases/:id/submit", async (c) => {
     log.error("Submission failed", { caseId: id, error: String(err) });
     return c.json({ error: String(err) }, 500);
   }
+});
+
+// Admin simulates the insurer's decision on a submitted appeal. "Overturn"
+// means the insurer sided with the member — case is resolved in their favor
+// and the claim amount is recorded as recovered. "Uphold" means the denial
+// stood, and the case moves to the next escalation tier automatically.
+const OverturnSchema = z.object({
+  recoveredAmount: z.number().nonnegative().optional(),
+  note: z.string().trim().max(500).optional(),
+});
+
+app.post("/api/cases/:id/overturn", async (c) => {
+  const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [row] = await sql`
+    SELECT status, classification FROM cases WHERE id = ${id} AND user_id = ${userId}
+  `;
+  if (!row) return c.json({ error: "Case not found" }, 404);
+  if (row.status !== "submitted" && row.status !== "awaiting_response") {
+    return c.json({ error: `Cannot overturn a case in status ${row.status}` }, 400);
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = OverturnSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+
+  const classification = row.classification as { claimAmount?: number } | null;
+  const recovered =
+    parsed.data.recoveredAmount ?? classification?.claimAmount ?? 0;
+
+  await sql`
+    UPDATE cases SET
+      status = 'resolved_won',
+      resolved_at = NOW(),
+      recovered_amount = ${recovered},
+      updated_at = NOW()
+    WHERE id = ${id}
+  `;
+  await sql`INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${id}, 'insurer', 'appeal_overturned', ${sql.json({
+      recoveredAmount: recovered,
+      note: parsed.data.note ?? null,
+    })})`;
+
+  try {
+    const [caseRow] = await sql`SELECT user_id FROM cases WHERE id = ${id}`;
+    if (caseRow) {
+      const { notifyResolvedWon } = await import("../../shared/email");
+      await notifyResolvedWon(caseRow.user_id as string, id, recovered);
+    }
+  } catch (err) {
+    log.warn("notifyResolvedWon failed", { caseId: id, error: String(err) });
+  }
+
+  return c.json({ overturned: true, recoveredAmount: recovered });
+});
+
+const UpholdSchema = z.object({
+  reason: z.string().trim().min(1).max(500).optional(),
+});
+
+// Insurer upheld the denial. The case flips to resolved_lost and the member
+// decides what to do next from their dashboard: fight again (re-run the
+// pipeline at a stronger tier) or drop the case. No automatic escalation —
+// the member is always in the loop after a loss.
+app.post("/api/cases/:id/uphold", async (c) => {
+  const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [row] = await sql`SELECT status FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!row) return c.json({ error: "Case not found" }, 404);
+  if (row.status !== "submitted" && row.status !== "awaiting_response") {
+    return c.json({ error: `Cannot uphold a case in status ${row.status}` }, 400);
+  }
+
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = UpholdSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
+  const reason = parsed.data.reason ?? null;
+
+  await sql`INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${id}, 'insurer', 'appeal_upheld', ${sql.json({ reason })})`;
+
+  await sql`
+    UPDATE cases SET status = 'resolved_lost', resolved_at = NOW(), updated_at = NOW()
+    WHERE id = ${id}
+  `;
+  return c.json({ upheld: true });
+});
+
+// Member chose to fight again after a loss. Wipe the draft + submission
+// state, escalate the tier so the next appeal uses the external-review /
+// regulator prompt, and re-run classify → research → draft → submit.
+app.post("/api/cases/:id/fight-again", async (c) => {
+  const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [row] = await sql`
+    SELECT status, escalation_tier FROM cases WHERE id = ${id} AND user_id = ${userId}
+  `;
+  if (!row) return c.json({ error: "Case not found" }, 404);
+  if (row.status !== "resolved_lost") {
+    return c.json({ error: `Cannot fight again from status ${row.status}` }, 400);
+  }
+
+  const nextTier =
+    row.escalation_tier === "none"
+      ? "internal_appeal_level_2"
+      : row.escalation_tier === "internal_appeal_level_2"
+        ? "external_review"
+        : row.escalation_tier === "external_review"
+          ? "state_insurance_commissioner"
+          : "state_attorney_general";
+
+  await sql`
+    UPDATE cases SET
+      status = 'researching',
+      escalation_tier = ${nextTier},
+      resolved_at = NULL,
+      drafted_appeal_text = NULL,
+      drafted_appeal_url = NULL,
+      submission_method = NULL,
+      submitted_at = NULL,
+      tracking_number = NULL,
+      updated_at = NOW()
+    WHERE id = ${id}
+  `;
+  await sql`INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${id}, 'member', 'fight_again_requested', ${sql.json({ newTier: nextTier })})`;
+
+  try {
+    await handleResearch(id);
+    const drafted = await handleDraft(id);
+    return c.json({ ok: true, newTier, draftedPreview: drafted.appealText.slice(0, 500) });
+  } catch (err) {
+    log.error("Fight-again pipeline failed", { caseId: id, error: String(err) });
+    return c.json({ error: String(err) }, 500);
+  }
+});
+
+app.post("/api/cases/:id/drop", async (c) => {
+  const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [row] = await sql`SELECT status FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!row) return c.json({ error: "Case not found" }, 404);
+
+  await sql`
+    UPDATE cases SET status = 'cancelled', resolved_at = NOW(), updated_at = NOW()
+    WHERE id = ${id}
+  `;
+  await sql`INSERT INTO events (case_id, agent_name, event_type, payload)
+    VALUES (${id}, 'member', 'case_dropped', ${sql.json({ prior_status: row.status })})`;
+  return c.json({ ok: true });
 });
 
 app.post("/api/cases/:id/escalate", async (c) => {
