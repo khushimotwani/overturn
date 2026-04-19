@@ -27,6 +27,8 @@ export async function handleDraft(
     throw new Error(`Case ${caseId} missing classification or research — run earlier agents first`);
   }
 
+  const [userRow] = await sql`SELECT email FROM users WHERE id = ${caseRow.user_id}`;
+
   log.info("Drafting appeal", { caseId, framework: classification.legalFramework });
 
   await sql`UPDATE cases SET status = 'drafting' WHERE id = ${caseId}`;
@@ -36,6 +38,10 @@ export async function handleDraft(
       classification,
       research.precedents,
       research.relevantPolicyClauses,
+      {
+        email: (userRow?.email as string | undefined) ?? null,
+        denialDocument: (caseRow.adverse_action_doc as string | null) ?? null,
+      },
     ),
     model: "k2-think-v2",
     temperature: 0.4,
