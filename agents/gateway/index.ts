@@ -579,20 +579,24 @@ app.get("/api/auth/gmail/url", async (c) => {
   return c.json(handleGmailAuthUrl(user.id));
 });
 
-app.get("/api/auth/gmail/callback", async (c) => {
+async function gmailCallbackHandler(c: Parameters<Parameters<typeof app.get>[1]>[0]) {
   const code = c.req.query("code");
   const userId = c.req.query("state");
   if (!code || !userId) {
     return c.json({ error: "code and state query params required" }, 400);
   }
   try {
-    const result = await handleGmailCallback({ userId, code });
-    return c.json(result);
+    await handleGmailCallback({ userId, code });
+    return c.redirect(`${config.APP_BASE_URL}/settings?gmail=connected`);
   } catch (err) {
     log.error("Gmail OAuth callback failed", { error: String(err) });
-    return c.json({ error: String(err) }, 500);
+    return c.redirect(`${config.APP_BASE_URL}/settings?gmail=error&msg=${encodeURIComponent(String(err))}`);
   }
-});
+}
+
+app.get("/api/auth/gmail/callback", gmailCallbackHandler);
+// Alias for the redirect URI registered in Google Cloud Console.
+app.get("/auth/gmail/callback", gmailCallbackHandler);
 
 // ── Watchers ──
 app.post("/api/watchers/gmail/poll", async (c) => {

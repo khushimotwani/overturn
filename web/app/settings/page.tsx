@@ -125,8 +125,18 @@ export default function SettingsPage() {
               name="Gmail"
               desc="Watch for insurer denials"
               connected={!!settings?.hasGmail}
-              onConnect={() => {
-                window.open("/api/auth/gmail/url", "_blank");
+              onConnect={async () => {
+                const res = await fetch("/api/auth/gmail/url");
+                if (!res.ok) {
+                  alert(`Gmail connect failed (${res.status}). Check gateway logs.`);
+                  return;
+                }
+                const data = (await res.json()) as { url?: string };
+                if (!data.url) {
+                  alert("Gateway returned no auth URL.");
+                  return;
+                }
+                window.location.href = data.url;
               }}
             />
             <IntegrationCard
