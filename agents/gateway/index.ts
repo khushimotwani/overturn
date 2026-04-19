@@ -493,7 +493,8 @@ app.get("/api/settings", async (c) => {
   const [row] = await sql`
     SELECT email, display_name, onboarding_complete, notification_prefs,
            policy_doc_text, gmail_credentials, knot_user_id, imessage_handle,
-           last_login_at
+           last_login_at, full_name, address_line1, address_line2,
+           address_city, address_state, address_zip
     FROM users WHERE id = ${userId}
   `;
   if (!row) return c.json({ error: "user not found" }, 404);
@@ -514,8 +515,25 @@ app.get("/api/settings", async (c) => {
       hasKnot: Boolean(row.knot_user_id),
       imessageHandle: (row.imessage_handle as string | null) ?? null,
       lastLoginAt: row.last_login_at,
+      mailingAddress: {
+        fullName: (row.full_name as string | null) ?? null,
+        line1: (row.address_line1 as string | null) ?? null,
+        line2: (row.address_line2 as string | null) ?? null,
+        city: (row.address_city as string | null) ?? null,
+        state: (row.address_state as string | null) ?? null,
+        zip: (row.address_zip as string | null) ?? null,
+      },
     },
   });
+});
+
+const MailingAddressSchema = z.object({
+  fullName: z.string().trim().max(200).nullable().optional(),
+  line1: z.string().trim().max(200).nullable().optional(),
+  line2: z.string().trim().max(200).nullable().optional(),
+  city: z.string().trim().max(100).nullable().optional(),
+  state: z.string().trim().max(50).nullable().optional(),
+  zip: z.string().trim().max(20).nullable().optional(),
 });
 
 const SettingsUpdateSchema = z.object({
@@ -535,6 +553,7 @@ const SettingsUpdateSchema = z.object({
     .max(254)
     .regex(/^$|^(\+?[0-9()\-\s]{7,20}|[^\s@]+@[^\s@]+\.[^\s@]+)$/, "Must be a phone number or email")
     .optional(),
+  mailingAddress: MailingAddressSchema.optional(),
 });
 
 app.put("/api/settings", async (c) => {
@@ -560,11 +579,41 @@ app.put("/api/settings", async (c) => {
     const value = d.imessageHandle.trim() === "" ? null : d.imessageHandle.trim();
     await sql`UPDATE users SET imessage_handle = ${value} WHERE id = ${userId}`;
   }
+  if (d.mailingAddress) {
+    const m = d.mailingAddress;
+    const norm = (v: string | null | undefined) =>
+      v === undefined ? undefined : v === null || v.trim() === "" ? null : v.trim();
+    const fullName = norm(m.fullName);
+    const line1 = norm(m.line1);
+    const line2 = norm(m.line2);
+    const city = norm(m.city);
+    const state = norm(m.state);
+    const zip = norm(m.zip);
+    if (fullName !== undefined) {
+      await sql`UPDATE users SET full_name = ${fullName} WHERE id = ${userId}`;
+    }
+    if (line1 !== undefined) {
+      await sql`UPDATE users SET address_line1 = ${line1} WHERE id = ${userId}`;
+    }
+    if (line2 !== undefined) {
+      await sql`UPDATE users SET address_line2 = ${line2} WHERE id = ${userId}`;
+    }
+    if (city !== undefined) {
+      await sql`UPDATE users SET address_city = ${city} WHERE id = ${userId}`;
+    }
+    if (state !== undefined) {
+      await sql`UPDATE users SET address_state = ${state} WHERE id = ${userId}`;
+    }
+    if (zip !== undefined) {
+      await sql`UPDATE users SET address_zip = ${zip} WHERE id = ${userId}`;
+    }
+  }
 
   const [row] = await sql`
     SELECT email, display_name, onboarding_complete, notification_prefs,
            policy_doc_text, gmail_credentials, knot_user_id, imessage_handle,
-           last_login_at
+           last_login_at, full_name, address_line1, address_line2,
+           address_city, address_state, address_zip
     FROM users WHERE id = ${userId}
   `;
   if (!row) return c.json({ error: "user not found" }, 404);
@@ -584,6 +633,14 @@ app.put("/api/settings", async (c) => {
       hasKnot: Boolean(row.knot_user_id),
       imessageHandle: (row.imessage_handle as string | null) ?? null,
       lastLoginAt: row.last_login_at,
+      mailingAddress: {
+        fullName: (row.full_name as string | null) ?? null,
+        line1: (row.address_line1 as string | null) ?? null,
+        line2: (row.address_line2 as string | null) ?? null,
+        city: (row.address_city as string | null) ?? null,
+        state: (row.address_state as string | null) ?? null,
+        zip: (row.address_zip as string | null) ?? null,
+      },
     },
   });
 });
@@ -839,8 +896,11 @@ app.post("/api/cases/:id/escalate", async (c) => {
   const [owned] = await sql`SELECT 1 FROM cases WHERE id = ${id} AND user_id = ${userId}`;
   if (!owned) return c.json({ error: "Case not found" }, 404);
 
+  const body = await c.req.json().catch(() => ({}));
+  const reason = typeof body?.reason === "string" ? body.reason : undefined;
+
   try {
-    const result = await handleForceEscalate(id);
+    const result = await handleForceEscalate(id, reason);
     return c.json(result);
   } catch (err) {
     log.error("Escalation failed", { caseId: id, error: String(err) });

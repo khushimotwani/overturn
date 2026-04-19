@@ -8,6 +8,12 @@ CREATE EXTENSION IF NOT EXISTS "vector";
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   email TEXT NOT NULL UNIQUE,
+  full_name TEXT,
+  address_line1 TEXT,
+  address_line2 TEXT,
+  address_city TEXT,
+  address_state TEXT,
+  address_zip TEXT,
   gmail_credentials JSONB,
   gmail_last_history_id TEXT,
   gmail_last_polled_at TIMESTAMPTZ,
