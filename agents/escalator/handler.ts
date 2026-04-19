@@ -56,6 +56,7 @@ export async function handleEscalationCheck(): Promise<
 
 export async function handleForceEscalate(
   caseId: string,
+  reason?: string,
 ): Promise<{ caseId: string; newTier: string }> {
   const [caseRow] = await sql`
     SELECT escalation_tier FROM cases WHERE id = ${caseId}
@@ -71,7 +72,8 @@ export async function handleForceEscalate(
     throw new Error(`Case ${caseId} is already at maximum escalation tier`);
   }
 
-  await escalateCase(caseId, nextTier, "Manual escalation (demo)");
+  const finalReason = reason?.trim() || "User-initiated escalation";
+  await escalateCase(caseId, nextTier, finalReason);
   return { caseId, newTier: nextTier };
 }
 

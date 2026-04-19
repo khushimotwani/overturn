@@ -98,7 +98,7 @@ async function submitViaLob(
   }
 
   const contact = lookupInsurer(classification?.insurer ?? "");
-  const fromName = (user?.email as string | undefined) ?? "Overturn on behalf of Patient";
+  const from = resolveFromAddress(user);
 
   const html = `<html><body><pre style="font-family: Georgia, serif; font-size: 11pt; white-space: pre-wrap; margin: 0.5in;">${escapeHtml(appealText)}</pre></body></html>`;
 
@@ -113,11 +113,12 @@ async function submitViaLob(
   form.append("to[address_city]", contact.city);
   form.append("to[address_state]", contact.state);
   form.append("to[address_zip]", contact.zip);
-  form.append("from[name]", fromName);
-  form.append("from[address_line1]", "123 Main St");
-  form.append("from[address_city]", "Princeton");
-  form.append("from[address_state]", "NJ");
-  form.append("from[address_zip]", "08540");
+  form.append("from[name]", from.name);
+  form.append("from[address_line1]", from.line1);
+  if (from.line2) form.append("from[address_line2]", from.line2);
+  form.append("from[address_city]", from.city);
+  form.append("from[address_state]", from.state);
+  form.append("from[address_zip]", from.zip);
   form.append("color", "false");
   form.append("extra_service", "certified");
   form.append("use_type", "operational");
@@ -217,6 +218,48 @@ async function submitViaPhaxio(appealText: string, faxNumber: string): Promise<s
   }
 
   return `PHAXIO-${data.data.id}`;
+}
+
+interface FromAddress {
+  name: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  zip: string;
+}
+
+function resolveFromAddress(user: Record<string, unknown> | null): FromAddress {
+  const line1 = (user?.address_line1 as string | null) ?? null;
+  const city = (user?.address_city as string | null) ?? null;
+  const state = (user?.address_state as string | null) ?? null;
+  const zip = (user?.address_zip as string | null) ?? null;
+  const fullName = (user?.full_name as string | null) ?? null;
+  const email = (user?.email as string | null) ?? null;
+  const name = fullName?.trim() || email || "Overturn on behalf of Patient";
+
+  if (line1 && city && state && zip) {
+    return {
+      name,
+      line1,
+      line2: (user?.address_line2 as string | null) ?? undefined,
+      city,
+      state,
+      zip,
+    };
+  }
+
+  log.warn(
+    "User mailing address missing — Lob letter will ship with Overturn demo return address. Set address in Settings before production use.",
+    { userId: user?.id },
+  );
+  return {
+    name,
+    line1: "123 Main St",
+    city: "Princeton",
+    state: "NJ",
+    zip: "08540",
+  };
 }
 
 function escapeHtml(s: string): string {

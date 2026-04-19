@@ -14,6 +14,14 @@ export default function SettingsPage() {
   const [policyText, setPolicyText] = useState("");
   const [prefs, setPrefs] = useState({ email: true, approvals: true, escalations: true });
   const [imessageHandle, setImessageHandle] = useState("");
+  const [address, setAddress] = useState({
+    fullName: "",
+    line1: "",
+    line2: "",
+    city: "",
+    state: "",
+    zip: "",
+  });
   const [polling, setPolling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -33,6 +41,14 @@ export default function SettingsPage() {
         setPolicyText("");
         setPrefs(s.notificationPrefs);
         setImessageHandle(s.imessageHandle ?? "");
+        setAddress({
+          fullName: s.mailingAddress?.fullName ?? "",
+          line1: s.mailingAddress?.line1 ?? "",
+          line2: s.mailingAddress?.line2 ?? "",
+          city: s.mailingAddress?.city ?? "",
+          state: s.mailingAddress?.state ?? "",
+          zip: s.mailingAddress?.zip ?? "",
+        });
       } catch (e) {
         setMessage(e instanceof Error ? e.message : "load failed");
       }
@@ -48,6 +64,14 @@ export default function SettingsPage() {
         notificationPrefs: prefs,
         policyText: policyText.trim() ? policyText : undefined,
         imessageHandle: imessageHandle.trim(),
+        mailingAddress: {
+          fullName: address.fullName.trim() || null,
+          line1: address.line1.trim() || null,
+          line2: address.line2.trim() || null,
+          city: address.city.trim() || null,
+          state: address.state.trim() || null,
+          zip: address.zip.trim() || null,
+        },
       });
       setSettings(next);
       setPolicyText("");
@@ -199,6 +223,77 @@ export default function SettingsPage() {
             ) : (
               <span className="text-[11px] text-ink-400">Save a handle first, then poll.</span>
             )}
+          </div>
+        </section>
+
+        <section className="card p-6 space-y-4">
+          <h2 className="text-base font-semibold text-ink-900">Mailing address</h2>
+          <p className="text-xs text-ink-500">
+            Used as the return address on certified-mail appeals sent via Lob.
+            Leave blank during testing; required before real submissions.
+          </p>
+          <label className="block">
+            <span className="text-[11px] uppercase tracking-wider text-ink-500">Full name</span>
+            <input
+              type="text"
+              value={address.fullName}
+              onChange={(e) => setAddress((a) => ({ ...a, fullName: e.target.value }))}
+              placeholder="Jane Doe"
+              className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] uppercase tracking-wider text-ink-500">Address line 1</span>
+            <input
+              type="text"
+              value={address.line1}
+              onChange={(e) => setAddress((a) => ({ ...a, line1: e.target.value }))}
+              placeholder="123 Main St"
+              className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] uppercase tracking-wider text-ink-500">Address line 2</span>
+            <input
+              type="text"
+              value={address.line2}
+              onChange={(e) => setAddress((a) => ({ ...a, line2: e.target.value }))}
+              placeholder="Apt 4B (optional)"
+              className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
+            />
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="block">
+              <span className="text-[11px] uppercase tracking-wider text-ink-500">City</span>
+              <input
+                type="text"
+                value={address.city}
+                onChange={(e) => setAddress((a) => ({ ...a, city: e.target.value }))}
+                className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] uppercase tracking-wider text-ink-500">State</span>
+              <input
+                type="text"
+                value={address.state}
+                onChange={(e) => setAddress((a) => ({ ...a, state: e.target.value.toUpperCase().slice(0, 2) }))}
+                placeholder="NJ"
+                maxLength={2}
+                className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[11px] uppercase tracking-wider text-ink-500">ZIP</span>
+              <input
+                type="text"
+                value={address.zip}
+                onChange={(e) => setAddress((a) => ({ ...a, zip: e.target.value }))}
+                placeholder="08540"
+                maxLength={10}
+                className="mt-1 w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
+              />
+            </label>
           </div>
         </section>
 

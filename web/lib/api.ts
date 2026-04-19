@@ -264,6 +264,14 @@ export const api = {
     notificationPrefs?: { email: boolean; approvals: boolean; escalations: boolean };
     policyText?: string;
     imessageHandle?: string;
+    mailingAddress?: {
+      fullName?: string | null;
+      line1?: string | null;
+      line2?: string | null;
+      city?: string | null;
+      state?: string | null;
+      zip?: string | null;
+    };
   }) =>
     json<{ settings: UserSettings }>(`/api/settings`, {
       method: "PUT",
@@ -294,6 +302,14 @@ export interface UserSettings {
   hasKnot: boolean;
   imessageHandle: string | null;
   lastLoginAt: string | null;
+  mailingAddress: {
+    fullName: string | null;
+    line1: string | null;
+    line2: string | null;
+    city: string | null;
+    state: string | null;
+    zip: string | null;
+  };
 }
 
 export function caseTypeLabel(type: string): string {
