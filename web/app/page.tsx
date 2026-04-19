@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentSwarm } from "@/components/AgentSwarm";
@@ -55,6 +56,13 @@ export default function Page() {
     if (!user) router.replace("/login");
     else if (!user.onboardingComplete) router.replace("/onboarding");
   }, [user, authLoading, router]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const qs = new URLSearchParams(window.location.search);
+    const id = qs.get("case");
+    if (id) setSelected(id);
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -178,6 +186,7 @@ export default function Page() {
                 <EmptyCases loading={loading} />
               ) : (
                 <ul className="divide-y divide-ink-100">
+                  <AnimatePresence initial={false}>
                   {filtered.map((c) => {
                     const active = c.id === selected;
                     const claim = formatCurrency(
@@ -185,13 +194,16 @@ export default function Page() {
                     );
                     const trialCount = c.research?.supportingTrials?.length ?? 0;
                     return (
-                      <li
+                      <motion.li
                         key={c.id}
+                        layout
+                        initial={{ opacity: 0, y: -10, backgroundColor: "rgba(99,102,241,0.12)" }}
+                        animate={{ opacity: 1, y: 0, backgroundColor: active ? "rgba(99,102,241,0.06)" : "rgba(99,102,241,0)" }}
+                        exit={{ opacity: 0, x: 24 }}
+                        transition={{ type: "spring", stiffness: 260, damping: 26 }}
                         className={[
-                          "group px-5 py-3 cursor-pointer transition-colors",
-                          active
-                            ? "bg-brand-50/60"
-                            : "hover:bg-ink-50/70",
+                          "group px-5 py-3 cursor-pointer",
+                          active ? "" : "hover:bg-ink-50/70",
                         ].join(" ")}
                         onClick={() => setSelected(c.id)}
                       >
@@ -234,9 +246,10 @@ export default function Page() {
                             <AgentSwarm status={c.status} compact />
                           </div>
                         </div>
-                      </li>
+                      </motion.li>
                     );
                   })}
+                  </AnimatePresence>
                 </ul>
               )}
             </section>
