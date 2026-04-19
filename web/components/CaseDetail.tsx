@@ -65,6 +65,21 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
     }
   }
 
+  async function doRedraft() {
+    if (!confirm("Regenerate the appeal from scratch? This will overwrite the current draft.")) return;
+    setBusy("redraft");
+    setResult(null);
+    try {
+      const r = await api.redraftCase(c.id);
+      setResult(`Redrafted (${r.length ?? "?"} chars).`);
+      onChange();
+    } catch (e) {
+      setResult(`Redraft failed: ${String(e)}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function doEscalate() {
     setBusy("escalate");
     setResult(null);
@@ -187,13 +202,23 @@ export function CaseDetail({ caseData: c, events, onClose, onChange }: Props) {
                   Print ↗
                 </a>
                 {!editing ? (
-                  <button
-                    type="button"
-                    onClick={openEditor}
-                    className="text-[11px] font-semibold text-ink-600 hover:text-ink-900"
-                  >
-                    Edit
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={doRedraft}
+                      disabled={busy !== null}
+                      className="text-[11px] font-semibold text-ink-600 hover:text-ink-900 disabled:opacity-50"
+                    >
+                      {busy === "redraft" ? "Redrafting…" : "Redraft"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openEditor}
+                      className="text-[11px] font-semibold text-ink-600 hover:text-ink-900"
+                    >
+                      Edit
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"

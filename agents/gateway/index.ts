@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import { createLogger } from "../../shared/logger";
@@ -448,6 +448,22 @@ app.put("/api/cases/:id/draft", async (c) => {
   return c.json({ ok: true });
 });
 
+app.post("/api/cases/:id/redraft", async (c) => {
+  const { id } = c.req.param();
+  const userId = getUser(c).id;
+  const [owned] = await sql`SELECT 1 FROM cases WHERE id = ${id} AND user_id = ${userId}`;
+  if (!owned) return c.json({ error: "Case not found" }, 404);
+
+  await sql`UPDATE cases SET drafted_appeal_text = NULL, drafted_appeal_url = NULL WHERE id = ${id}`;
+  try {
+    const drafted = await handleDraft(id);
+    return c.json({ ok: true, length: drafted.appealText.length });
+  } catch (err) {
+    log.error("Redraft failed", { caseId: id, error: String(err) });
+    return c.json({ error: String(err) }, 500);
+  }
+});
+
 // ── Onboarding ──
 const OnboardingSchema = z.object({
   policyText: z.string().optional(),
@@ -579,7 +595,7 @@ app.get("/api/auth/gmail/url", async (c) => {
   return c.json(handleGmailAuthUrl(user.id));
 });
 
-async function gmailCallbackHandler(c: Parameters<Parameters<typeof app.get>[1]>[0]) {
+async function gmailCallbackHandler(c: Context) {
   const code = c.req.query("code");
   const userId = c.req.query("state");
   if (!code || !userId) {

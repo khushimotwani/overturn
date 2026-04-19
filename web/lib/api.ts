@@ -228,6 +228,10 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ text }),
     }),
+  redraftCase: (id: string) =>
+    json<{ ok: boolean; length?: number }>(`/api/cases/${id}/redraft`, {
+      method: "POST",
+    }),
   escalateCase: (id: string) =>
     json<{ caseId: string; newTier: string }>(`/api/cases/${id}/escalate`, {
       method: "POST",
