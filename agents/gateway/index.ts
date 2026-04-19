@@ -1154,7 +1154,7 @@ app.post("/api/cases/:id/fight-again", async (c) => {
   try {
     await handleResearch(id);
     const drafted = await handleDraft(id);
-    return c.json({ ok: true, newTier, draftedPreview: drafted.appealText.slice(0, 500) });
+    return c.json({ ok: true, newTier: nextTier, draftedPreview: drafted.appealText.slice(0, 500) });
   } catch (err) {
     log.error("Fight-again pipeline failed", { caseId: id, error: String(err) });
     return c.json({ error: String(err) }, 500);

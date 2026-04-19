@@ -34,16 +34,16 @@ const PIPELINE = [
     glow: "rgba(87,105,47,0.25)",
   },
   {
-    k: "classifier",
-    label: "Classifier",
-    body: "Reads the denial. Extracts CPT, ICD, reason code, dollar amount.",
+    k: "triage",
+    label: "Triage",
+    body: "Reads the denial. Extracts CPT, ICD, reason code, dollar amount — and an urgency tier. Emergent forks the Care Pathway.",
     tint: "#2448d6",
     glow: "rgba(36,72,214,0.28)",
   },
   {
     k: "researcher",
-    label: "Researcher",
-    body: "120+ precedents, clinical trials, NPI-verified reviewers, your plan's SPD clauses.",
+    label: "Dual Researcher",
+    body: "Clinical guidelines (ACR · AAN · NCCN · USPSTF · ADA) + 120+ precedents + clinical trials + NPI reviewers + your SPD clauses.",
     tint: "#7c3aed",
     glow: "rgba(124,58,237,0.3)",
   },
@@ -60,6 +60,13 @@ const PIPELINE = [
     body: "Certified mail via Lob, fax via Sinch, payer portal via OpenClaw. With tracking.",
     tint: "#2f6d4e",
     glow: "rgba(47,109,78,0.3)",
+  },
+  {
+    k: "care_pathway",
+    label: "Care Pathway",
+    body: "Emergent? State insulin laws, chemo bridge programs, 988, oxygen DME — routed the same minute we triage.",
+    tint: "#dc2626",
+    glow: "rgba(220,38,38,0.32)",
   },
   {
     k: "escalator",
@@ -167,7 +174,7 @@ export default function LandingPage() {
             >
               {[
                 { n: "180d", l: "appeal window", c: "text-olive-700" },
-                { n: "6", l: "agents in parallel", c: "text-rust-600" },
+                { n: "7", l: "agents in parallel", c: "text-rust-600" },
                 { n: "120+", l: "precedents indexed", c: "text-plum-600" },
               ].map((s) => (
                 <div key={s.l} className="flex items-baseline gap-2">
@@ -189,6 +196,11 @@ export default function LandingPage() {
       {/* ── How it works ── */}
       <div id="how">
         <Pipeline />
+      </div>
+
+      {/* ── Care Pathway / Emergent lane ── */}
+      <div id="pathway">
+        <CarePathwaySection />
       </div>
 
       {/* ── Proof section ── */}
@@ -716,11 +728,12 @@ function Pipeline() {
             ✦ The swarm
           </div>
           <h2 className="font-display text-4xl md:text-5xl font-semibold leading-tight">
-            Six agents. One verdict.
+            Seven agents. One verdict.
           </h2>
           <p className="mt-4 text-ink-600 text-lg leading-relaxed">
-            Every denial hits the same production line: intake, classification,
-            evidence gathering, draft, submit, escalate. You watch it unfold.
+            Every denial hits the same production line: intake, triage,
+            evidence gathering, draft, submit, escalate. When it&apos;s
+            life-threatening, the Care Pathway fires in parallel.
           </p>
         </motion.div>
 
@@ -810,6 +823,348 @@ function PipelineCard({
             </span>
           </div>
           <p className="text-sm text-ink-600 leading-relaxed">{p.body}</p>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// Care Pathway — parallax emergent-lane showcase
+// ─────────────────────────────────────────────────────────────
+
+const PATHWAY_ACTIONS = [
+  {
+    cat: "INSULIN · T1D",
+    title: "NJ § 45:14-67.1 · 30-day emergency fill",
+    body: "Pharmacist-dispensed insulin in 20 states. We activate the statute on your behalf.",
+    tint: "#be123c",
+    glow: "rgba(190,18,57,0.35)",
+    stat: "< 2h",
+    statLabel: "to pickup",
+  },
+  {
+    cat: "CHEMO · ONCOLOGY",
+    title: "Pfizer Oncology Together · 877-744-5675",
+    body: "Bridge supply of Keytruda, Herceptin, Opdivo while the appeal clears.",
+    tint: "#7c3aed",
+    glow: "rgba(124,58,237,0.35)",
+    stat: "$0",
+    statLabel: "bridge cost",
+  },
+  {
+    cat: "OXYGEN · DME",
+    title: "Apria · emergency 24h rental",
+    body: "Denied prior auth for supplemental O2? Concentrator dispatched same day.",
+    tint: "#0369a1",
+    glow: "rgba(3,105,161,0.32)",
+    stat: "4h",
+    statLabel: "metro dispatch",
+  },
+  {
+    cat: "MENTAL HEALTH",
+    title: "988 Lifeline · free, 24/7",
+    body: "Therapy denied mid-crisis? Warm handoff plus SAMHSA low-cost referral.",
+    tint: "#2f6d4e",
+    glow: "rgba(47,109,78,0.32)",
+    stat: "24/7",
+    statLabel: "confidential",
+  },
+];
+
+function CarePathwaySection() {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  });
+  const bgY = useTransform(scrollYProgress, [0, 1], [-60, 60]);
+  const headY = useTransform(scrollYProgress, [0, 1], [40, -40]);
+
+  return (
+    <section
+      ref={ref}
+      className="relative py-32 overflow-hidden bg-gradient-to-br from-ink-950 via-ink-900 to-[#2a0812] text-bone"
+    >
+      <motion.div
+        style={{ y: bgY }}
+        className="absolute inset-0 pointer-events-none opacity-70"
+      >
+        <div className="absolute top-10 left-[8%] h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(circle,rgba(220,38,38,0.35),transparent_60%)] blur-2xl" />
+        <div className="absolute bottom-10 right-[6%] h-[28rem] w-[28rem] rounded-full bg-[radial-gradient(circle,rgba(124,58,237,0.28),transparent_60%)] blur-2xl" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[22rem] w-[22rem] rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.18),transparent_60%)] blur-2xl" />
+      </motion.div>
+
+      <div
+        className="absolute inset-0 opacity-[0.07] pointer-events-none"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)",
+          backgroundSize: "44px 44px",
+        }}
+      />
+
+      <div className="relative mx-auto max-w-7xl px-6">
+        <motion.div
+          style={{ y: headY }}
+          className="max-w-3xl"
+        >
+          <div className="inline-flex items-center gap-2 rounded-full bg-red-500/15 ring-1 ring-red-400/40 px-3 py-1 text-[11px] font-semibold tracking-widest uppercase text-red-300">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
+            </span>
+            Emergent lane · new
+          </div>
+
+          <h2 className="mt-6 font-display text-[clamp(2.2rem,4.8vw,3.8rem)] font-semibold leading-[1.04] tracking-tight">
+            Appeals take weeks.
+            <br />
+            <span className="text-red-300">Insulin doesn&apos;t wait.</span>
+          </h2>
+
+          <p className="mt-6 text-ink-200/80 text-lg leading-relaxed">
+            When the Triage agent flags a denial as <em>emergent</em>, a parallel
+            Care Pathway fires inside the same minute. State statutes,
+            manufacturer bridge programs, DME rentals, 988 — routed to the
+            patient while the legal appeal writes itself.
+          </p>
+
+          <div className="mt-8 flex flex-wrap gap-6 text-xs text-ink-200/70">
+            {[
+              { n: "3", l: "urgency tiers", c: "text-red-300" },
+              { n: "50", l: "state insulin laws", c: "text-amber-300" },
+              { n: "8+", l: "manufacturer PAPs", c: "text-plum-300" },
+              { n: "988", l: "crisis lifeline", c: "text-olive-300" },
+            ].map((s) => (
+              <div key={s.l} className="flex items-baseline gap-2">
+                <span className={`font-display text-2xl ${s.c}`}>{s.n}</span>
+                <span className="uppercase tracking-widest">{s.l}</span>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+
+        <div className="mt-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="lg:col-span-5">
+            <PathwayTriage3D />
+          </div>
+          <div className="lg:col-span-7 space-y-4">
+            {PATHWAY_ACTIONS.map((a, i) => (
+              <PathwayActionCard key={a.cat} action={a} index={i} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PathwayTriage3D() {
+  const ref = useRef<HTMLDivElement>(null);
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 80, damping: 18 });
+  const sy = useSpring(my, { stiffness: 80, damping: 18 });
+  const rotY = useTransform(sx, [-1, 1], [14, -14]);
+  const rotX = useTransform(sy, [-1, 1], [-10, 10]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    function onMove(e: MouseEvent) {
+      const r = el!.getBoundingClientRect();
+      mx.set(((e.clientX - r.left) / r.width) * 2 - 1);
+      my.set(((e.clientY - r.top) / r.height) * 2 - 1);
+    }
+    function onLeave() {
+      mx.set(0);
+      my.set(0);
+    }
+    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mouseleave", onLeave);
+    return () => {
+      el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mouseleave", onLeave);
+    };
+  }, [mx, my]);
+
+  return (
+    <div
+      ref={ref}
+      className="relative h-[520px] rounded-[2rem] ring-1 ring-white/10 bg-gradient-to-br from-white/[0.04] to-white/[0.02] overflow-hidden"
+      style={{ perspective: "1600px" }}
+    >
+      <div className="absolute top-4 left-4 z-30 flex items-center gap-2 text-[10px] font-mono text-ink-200/80 bg-black/30 backdrop-blur px-2.5 py-1 rounded-full ring-1 ring-white/10">
+        <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
+        TRIAGE · URGENCY = EMERGENT
+      </div>
+
+      <motion.div
+        style={{ rotateX: rotX, rotateY: rotY, transformStyle: "preserve-3d" }}
+        className="absolute inset-0"
+      >
+        {/* Heartbeat pulse ring */}
+        <Layer z={-240} mx={sx} my={sy} depth={0.15}>
+          <motion.div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-72 w-72 rounded-full border-2 border-red-400/40"
+            animate={{ scale: [1, 1.4, 1], opacity: [0.6, 0, 0.6] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: "easeOut" }}
+          />
+        </Layer>
+        <Layer z={-180} mx={sx} my={sy} depth={0.2}>
+          <motion.div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-56 w-56 rounded-full border-2 border-red-400/50"
+            animate={{ scale: [1, 1.3, 1], opacity: [0.7, 0, 0.7] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: "easeOut", delay: 0.55 }}
+          />
+        </Layer>
+
+        {/* Central heart / score */}
+        <Layer z={40} mx={sx} my={sy} depth={0.55}>
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
+            <motion.svg
+              viewBox="0 0 24 24"
+              className="h-20 w-20 text-red-400 drop-shadow-[0_0_40px_rgba(239,68,68,0.6)] mx-auto"
+              fill="currentColor"
+              animate={{ scale: [1, 1.12, 1, 1.08, 1] }}
+              transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
+            >
+              <path d="M12 21s-7-4.35-9.5-8.5C.96 9.5 2.6 6 6 6c2 0 3.5 1 6 3.5C14.5 7 16 6 18 6c3.4 0 5.04 3.5 3.5 6.5C19 16.65 12 21 12 21z" />
+            </motion.svg>
+            <div className="mt-3 font-display text-5xl font-bold text-white tabular-nums">
+              35
+            </div>
+            <div className="mt-1 text-[10px] font-mono uppercase tracking-widest text-red-200/80">
+              Care Continuity Score
+            </div>
+          </div>
+        </Layer>
+
+        {/* Floating chips */}
+        <Layer z={160} mx={sx} my={sy} depth={0.7}>
+          <div className="absolute top-10 right-8 rounded-xl ring-1 ring-red-400/50 bg-gradient-to-br from-red-500/20 to-rose-500/10 backdrop-blur px-3 py-2 text-[10px] font-mono uppercase tracking-widest text-red-200 shadow-[0_20px_40px_-20px_rgba(239,68,68,0.5)]">
+            harm · 3 days → DKA
+          </div>
+        </Layer>
+        <Layer z={140} mx={sx} my={sy} depth={0.65}>
+          <div className="absolute bottom-14 left-6 rounded-xl ring-1 ring-amber-400/50 bg-gradient-to-br from-amber-500/20 to-orange-500/10 backdrop-blur px-3 py-2 text-[10px] font-mono uppercase tracking-widest text-amber-200 shadow-[0_20px_40px_-20px_rgba(245,158,11,0.5)]">
+            ICD · E10.9 T1D
+          </div>
+        </Layer>
+        <Layer z={120} mx={sx} my={sy} depth={0.6}>
+          <div className="absolute bottom-28 right-10 rounded-xl ring-1 ring-plum-400/50 bg-gradient-to-br from-purple-500/20 to-fuchsia-500/10 backdrop-blur px-3 py-2 text-[10px] font-mono uppercase tracking-widest text-purple-200 shadow-[0_20px_40px_-20px_rgba(168,85,247,0.5)]">
+            state · § 45:14-67.1
+          </div>
+        </Layer>
+        <Layer z={100} mx={sx} my={sy} depth={0.55}>
+          <div className="absolute top-20 left-10 rounded-xl ring-1 ring-olive-400/50 bg-gradient-to-br from-emerald-500/20 to-teal-500/10 backdrop-blur px-3 py-2 text-[10px] font-mono uppercase tracking-widest text-emerald-200 shadow-[0_20px_40px_-20px_rgba(16,185,129,0.5)]">
+            PAP · Eli Lilly
+          </div>
+        </Layer>
+
+        {/* ECG trace */}
+        <Layer z={80} mx={sx} my={sy} depth={0.5}>
+          <svg
+            viewBox="0 0 400 60"
+            className="absolute bottom-6 left-6 right-6 h-12 w-auto opacity-80"
+            preserveAspectRatio="none"
+          >
+            <motion.path
+              d="M0 30 L60 30 L72 30 L80 10 L90 50 L100 20 L110 38 L120 30 L200 30 L212 30 L220 5 L230 55 L240 20 L250 38 L260 30 L400 30"
+              stroke="#f87171"
+              strokeWidth="2"
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: [0, 1] }}
+              transition={{ duration: 2.4, repeat: Infinity, ease: "linear" }}
+            />
+          </svg>
+        </Layer>
+      </motion.div>
+    </div>
+  );
+}
+
+function PathwayActionCard({
+  action,
+  index,
+}: {
+  action: (typeof PATHWAY_ACTIONS)[number];
+  index: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const mx = useMotionValue(0);
+  const my = useMotionValue(0);
+  const sx = useSpring(mx, { stiffness: 120, damping: 22 });
+  const sy = useSpring(my, { stiffness: 120, damping: 22 });
+  const rotY = useTransform(sx, [-1, 1], [6, -6]);
+  const rotX = useTransform(sy, [-1, 1], [-4, 4]);
+
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, x: 20 }}
+      whileInView={{ opacity: 1, x: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.5, delay: index * 0.08 }}
+      onMouseMove={(e) => {
+        const el = ref.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        mx.set(((e.clientX - r.left) / r.width) * 2 - 1);
+        my.set(((e.clientY - r.top) / r.height) * 2 - 1);
+      }}
+      onMouseLeave={() => {
+        mx.set(0);
+        my.set(0);
+      }}
+      style={{
+        rotateX: rotX,
+        rotateY: rotY,
+        transformStyle: "preserve-3d",
+        perspective: "1200px",
+      }}
+      className="group relative rounded-2xl ring-1 ring-white/10 bg-gradient-to-br from-white/[0.05] to-white/[0.02] backdrop-blur-sm px-6 py-5 hover:ring-white/25 transition-all shadow-[0_24px_60px_-30px_rgba(0,0,0,0.8)]"
+    >
+      <div
+        className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+        style={{
+          background: `radial-gradient(800px circle at var(--mx,50%) var(--my,50%), ${action.glow}, transparent 40%)`,
+        }}
+      />
+      <div className="flex items-start gap-4">
+        <div
+          className="shrink-0 h-12 w-12 rounded-xl grid place-items-center ring-1 ring-white/20 shadow-lg"
+          style={{
+            backgroundColor: `${action.tint}22`,
+            boxShadow: `0 12px 32px -8px ${action.glow}`,
+          }}
+        >
+          <span
+            className="h-3 w-3 rounded-full"
+            style={{ backgroundColor: action.tint, boxShadow: `0 0 18px ${action.tint}` }}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div
+            className="text-[10px] font-semibold tracking-[0.2em] uppercase"
+            style={{ color: action.tint }}
+          >
+            {action.cat}
+          </div>
+          <h4 className="mt-1 text-lg font-semibold text-white">{action.title}</h4>
+          <p className="mt-1 text-sm text-ink-200/75 leading-relaxed">{action.body}</p>
+        </div>
+        <div className="shrink-0 text-right">
+          <div className="font-display text-2xl font-bold text-white tabular-nums">
+            {action.stat}
+          </div>
+          <div className="text-[10px] font-mono uppercase tracking-widest text-ink-200/60">
+            {action.statLabel}
+          </div>
         </div>
       </div>
     </motion.div>
@@ -1022,6 +1377,7 @@ function Navbar() {
         </Link>
         <div className="hidden md:flex items-center gap-8 text-sm text-ink-600">
           <a href="#how" className="hover:text-ink-900">How it works</a>
+          <a href="#pathway" className="hover:text-ink-900">Emergent lane</a>
           <a href="#proof" className="hover:text-ink-900">Proof</a>
           <Link href="/admin" className="hover:text-ink-900">Simulator</Link>
         </div>

@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { CaseDetail } from "@/components/CaseDetail";
 import { CaseTypeBadge } from "@/components/CaseTypeBadge";
 import { DashboardInsights } from "@/components/DashboardInsights";
+import { EmergentAlertBanner } from "@/components/EmergentAlertBanner";
 import { Hero } from "@/components/Hero";
 import { IngestPanel } from "@/components/IngestPanel";
 import { KnotPanel } from "@/components/KnotPanel";
@@ -136,6 +137,8 @@ export default function Page() {
 
       <main className="mx-auto max-w-7xl px-6 py-6 space-y-6">
         <Hero stats={stats} loading={loading} cases={cases} />
+
+        <EmergentAlertBanner cases={cases} onOpen={setSelected} />
 
         {cases.length > 0 && <DashboardInsights cases={cases} />}
 

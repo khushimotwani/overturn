@@ -161,6 +161,25 @@ services:
       redis:
         condition: service_healthy
 
+  care_pathway:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+      args:
+        AGENT_NAME: care_pathway
+        PORT: 3007
+    ports:
+      - "3007:3007"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://overturn:overturn_dev@postgres:5432/overturn
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   web:
     build:
       context: .

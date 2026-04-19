@@ -15,6 +15,7 @@ RUN bun install --frozen-lockfile --production || bun install --production
 # at runtime via $AGENT_NAME so one image template serves all 7 services.
 COPY shared/ ./shared/
 COPY agents/ ./agents/
+COPY crisis_resources/ ./crisis_resources/
 COPY tsconfig.json ./
 
 EXPOSE ${PORT}

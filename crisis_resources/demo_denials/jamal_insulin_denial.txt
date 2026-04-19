@@ -1,0 +1,183 @@
+====================================================================
+                          ANTHEM BLUE CROSS
+                    Pharmacy Benefit Management
+                  IngenioRx (a subsidiary of Anthem)
+                         P.O. Box 52065
+                    Phoenix, AZ 85072-2065
+                     1-833-293-0659 (TTY 711)
+                       www.anthem.com/pharmacy
+====================================================================
+
+Date of Notice:            April 19, 2026 (07:42 AM PT)
+Member Name:               JAMAL WASHINGTON
+Date of Birth:             03/22/1998 (Age 28)
+Member ID:                 XJL771293045
+Group Number:              551237-B
+Plan:                      Anthem Blue Cross HMO - Pathway X (Individual)
+Pharmacy Claim Number:     RX-2026-04-19-884021
+Rejected at POS:           CVS Pharmacy #09824, 1450 Broadway, Oakland, CA
+Dispensing Pharmacist:     T. Nguyen, PharmD
+
+Prescribed Medication (REJECTED):
+  - Humalog KwikPen U-100 (insulin lispro), 5 x 3mL pens, 30-day supply
+    NDC 0002-8725-59, prescribed by Dr. Lauren Chen, MD (Endocrinology)
+  - Novolog FlexPen U-100 (insulin aspart), 5 x 3mL pens, 30-day supply
+    NDC 0169-7501-11, prescribed by Dr. Lauren Chen, MD
+
+Diagnosis on File:         E10.9 - Type 1 Diabetes Mellitus without
+                           complications (since age 11)
+
+--------------------------------------------------------------------
+     NOTICE OF PHARMACY CLAIM DENIAL - FORMULARY EXCLUSION
+--------------------------------------------------------------------
+
+Dear Mr. Washington,
+
+Your prescription refills for Humalog KwikPen and Novolog FlexPen
+presented at CVS Pharmacy #09824 on April 19, 2026 were REJECTED at
+the point of sale.
+
+REASON FOR DENIAL
+-----------------
+Reject Code 75 - PRIOR AUTHORIZATION REQUIRED (NEW - FORMULARY CHANGE)
+
+Effective April 1, 2026, Anthem's Pathway X formulary has been
+revised. Humalog (insulin lispro branded) and Novolog (insulin aspart
+branded) are now NON-PREFERRED on Tier 4. The PREFERRED rapid-acting
+insulin analog on your formulary is:
+
+  Admelog SoloStar U-100 (insulin lispro, authorized generic) - Tier 2
+
+Because the formulary change occurred during your plan year, a new
+prior authorization is required for any claim for a non-preferred
+rapid-acting insulin. Coverage for continued use of Humalog or Novolog
+will only be granted if the prescriber demonstrates:
+
+  (1) Documented prior trial and failure of, or documented
+      contraindication to, Admelog (insulin lispro); OR
+  (2) Clinical rationale establishing medical necessity for the
+      non-preferred product per Anthem Clinical Criteria RX-END-104.
+
+PRIOR AUTHORIZATION PROCESS
+---------------------------
+- Your prescriber must submit a Prior Authorization request to
+  IngenioRx via:
+     Fax:     1-844-521-6938
+     Portal:  www.covermymeds.com (preferred)
+     Phone:   1-833-293-0659
+
+- Standard PA turnaround: up to 72 hours from receipt of complete
+  documentation.
+
+- Expedited (urgent) PA turnaround: 24 hours, but REQUIRES prescriber
+  certification that a delay in receiving the medication could
+  seriously jeopardize life or health.
+
+EMERGENCY FILL REQUEST - DENIED
+-------------------------------
+At the point of sale, Pharmacist T. Nguyen, PharmD requested a
+one-time emergency 3-day bridge supply on your behalf. This request
+was DENIED by IngenioRx's automated override system with the
+following message:
+
+  "Override not permitted: formulary change PA in effect. Member
+   may pursue preferred agent (Admelog) or prescriber may submit
+   urgent PA. No bridge supply authorized under plan rules for
+   formulary-change denials."
+
+WHAT THIS MEANS FOR YOU TODAY
+-----------------------------
+Until a PA is approved OR you fill the preferred alternative
+(Admelog), Anthem will NOT pay for Humalog or Novolog. Cash price at
+CVS for a 30-day supply of Humalog is approximately $274.00 per vial
+or $530.00 for 5 KwikPens; Novolog is similar.
+
+YOUR OPTIONS
+------------
+1. Ask your prescriber (Dr. Chen) to submit an URGENT prior
+   authorization today, citing Type 1 diabetes and risk of DKA.
+
+2. Ask your prescriber to write a new prescription for Admelog
+   SoloStar (insulin lispro, authorized generic) - covered on Tier 2
+   with standard $35 cost share. Admelog has the same active
+   ingredient (insulin lispro) and is bioequivalent to Humalog.
+
+3. Use California's pharmacist emergency-dispensing authority
+   under Cal. Bus. & Prof. Code section 4064.5 to request an
+   emergency supply at the pharmacy counter while PA is pending.
+
+4. Contact the insulin manufacturer's patient assistance program:
+     - Lilly Insulin Value Program: 1-833-808-1234 ($35 for
+       30-day supply of Humalog regardless of insurance).
+     - Novo Nordisk My$99Insulin Program: 1-844-668-6463 ($99 for
+       up to 3 vials or 2 packs of pens per month).
+
+YOUR RIGHT TO APPEAL
+--------------------
+If the PA is denied, you have the right to appeal under your plan
+and under California law:
+
+1. Internal appeal to Anthem within 180 days of denial notice.
+   Expedited appeal (72 hours) available with physician urgency
+   certification.
+
+2. Independent Medical Review (IMR) through California Department
+   of Managed Health Care: 1-888-466-2219 or www.dmhc.ca.gov. IMR
+   is free, binding on Anthem, and can be requested on an expedited
+   basis (within 3 business days for urgent cases).
+
+3. For employer/ERISA plans, external review under 29 C.F.R.
+   section 2590.715-2719 is also available.
+
+DISCRIMINATION AND CONTINUITY OF CARE
+-------------------------------------
+Under California Health & Safety Code section 1373.96, you may be
+entitled to continuity-of-care protections when a formulary change
+disrupts treatment of a chronic condition. Request a Continuity of
+Care form by calling Anthem Member Services at 1-800-888-8288.
+
+QUESTIONS
+---------
+Member Services:       1-800-888-8288 (TTY 711)
+Pharmacy Help Desk:    1-833-293-0659
+Hours:                 Monday-Friday 5:00 a.m. - 8:00 p.m. PT
+                       Saturday 8:00 a.m. - 4:30 p.m. PT
+
+If you need immediate help understanding this notice or filing an
+urgent appeal, contact:
+  - California DMHC Help Center: 1-888-466-2219 (24/7 for urgent)
+  - Patient Advocate Foundation: 1-800-532-5274
+  - JDRF T1D Insurance Navigator: 1-800-533-2873
+
+IMPORTANT MEDICAL WARNING
+-------------------------
+If you have less than 48 hours of insulin on hand and cannot obtain
+a refill today, please:
+  1. Contact Dr. Chen's on-call line immediately.
+  2. Call Lilly Diabetes Solution Center (1-833-808-1234) or
+     Novo Nordisk (1-844-668-6463) for same-day assistance.
+  3. If you develop symptoms of DKA (nausea, vomiting, fruity
+     breath, confusion, rapid breathing, high blood glucose over
+     250 mg/dL with ketones), GO TO THE NEAREST EMERGENCY ROOM
+     IMMEDIATELY or call 911.
+
+Sincerely,
+
+/s/ IngenioRx Pharmacy Benefit Management
+Anthem Blue Cross Pharmacy Department
+
+cc: Dr. Lauren Chen, MD (prescriber)
+    CVS Pharmacy #09824, Oakland, CA
+    Member file
+
+--------------------------------------------------------------------
+NONDISCRIMINATION NOTICE: Anthem Blue Cross complies with applicable
+Federal civil rights laws. Language assistance services are available
+free of charge - call 1-800-888-8288 (TTY 711).
+
+ATENCION: Si habla espanol, llame al 1-800-888-8288.
+
+This notice is provided pursuant to 29 C.F.R. section 2560.503-1,
+45 C.F.R. section 147.136, and California Health & Safety Code
+section 1368.
+====================================================================

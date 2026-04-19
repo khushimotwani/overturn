@@ -1,0 +1,53 @@
+{
+  "lifeline988": {
+    "name": "988 Suicide and Crisis Lifeline",
+    "phone": "988",
+    "text": "Text HOME to 741741 (Crisis Text Line) or text 988",
+    "website": "https://988lifeline.org/",
+    "hoursAvailable": "24/7/365, free and confidential in English and Spanish; Video Relay Service and ASL available for Deaf and Hard of Hearing callers via videophone at 988"
+  },
+  "veteransCrisisLine": {
+    "name": "Veterans Crisis Line",
+    "phone": "988, then press 1",
+    "alternatePhone": "800-273-8255 (press 1)",
+    "textCode": "Text 838255",
+    "website": "https://www.veteranscrisisline.net/",
+    "hoursAvailable": "24/7/365 for Veterans, service members, National Guard, Reserve, and their family members; caller does not need to be enrolled in VA care"
+  },
+  "trevorCrisisLine": {
+    "name": "The Trevor Project",
+    "phone": "866-488-7386",
+    "textCode": "Text START to 678-678",
+    "website": "https://www.thetrevorproject.org/get-help/",
+    "audience": "LGBTQ youth under 25",
+    "hoursAvailable": "24/7/365, free and confidential; chat also available on website"
+  },
+  "samhsaNationalHelpline": {
+    "name": "SAMHSA National Helpline",
+    "phone": "800-662-4357",
+    "tty": "800-487-4889",
+    "website": "https://www.samhsa.gov/find-help/national-helpline",
+    "languages": "English and Spanish",
+    "hoursAvailable": "24/7/365, free and confidential treatment referral and information service for individuals and families facing mental health or substance use disorders"
+  },
+  "additionalResources": {
+    "disasterDistressHelpline": {
+      "name": "SAMHSA Disaster Distress Helpline",
+      "phone": "800-985-5990",
+      "textCode": "Text TalkWithUs to 66746",
+      "website": "https://www.samhsa.gov/find-help/disaster-distress-helpline"
+    },
+    "nationalDomesticViolenceHotline": {
+      "name": "National Domestic Violence Hotline",
+      "phone": "800-799-7233",
+      "textCode": "Text START to 88788",
+      "website": "https://www.thehotline.org/"
+    },
+    "transLifeline": {
+      "name": "Trans Lifeline",
+      "phone": "877-565-8860",
+      "website": "https://translifeline.org/",
+      "audience": "Transgender and questioning callers; peer support"
+    }
+  }
+}

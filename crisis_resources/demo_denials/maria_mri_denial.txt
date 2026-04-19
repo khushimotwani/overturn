@@ -1,0 +1,151 @@
+====================================================================
+                          ANTHEM BLUE CROSS
+                     Prior Authorization Department
+                            P.O. Box 60007
+                    Los Angeles, CA 90060-0007
+                       1-800-274-7767 (TTY 711)
+                          www.anthem.com
+====================================================================
+
+Date of Notice:            April 17, 2026
+Member Name:               MARIA HERNANDEZ
+Member ID:                 XJL918472306
+Group Number:              284910-A
+Plan:                      Anthem Blue Cross PPO (Employer Group)
+Claim/Reference Number:    PA-2026-0417-55821
+Service Requested:         MRI Lumbar Spine without contrast (CPT 72148)
+Ordering Provider:         Dr. Anika Ramaswamy, MD - Board-Certified Neurologist
+                           NPI 1538409276
+Place of Service:          Cedars-Sinai Imaging Center, Beverly Hills, CA
+
+--------------------------------------------------------------------
+       NOTICE OF ADVERSE BENEFIT DETERMINATION - DENIAL
+--------------------------------------------------------------------
+
+Dear Ms. Hernandez,
+
+We have reviewed the prior authorization request submitted on
+April 14, 2026 by Dr. Anika Ramaswamy for an MRI of the lumbar spine
+without contrast (CPT code 72148). After review by an Anthem medical
+director, this request has been DENIED.
+
+REASON FOR DENIAL
+-----------------
+Your request does not meet the criteria for medical necessity under
+Anthem Medical Policy CG-RAD-01 ("Magnetic Resonance Imaging of the
+Lumbar Spine"). Specifically, the clinical documentation submitted
+does not demonstrate:
+
+  (a) Failure of at least six (6) weeks of conservative therapy
+      (physical therapy, NSAIDs, activity modification); AND
+  (b) Progressive or severe neurologic deficit requiring urgent
+      imaging per CG-RAD-01 Section III(B).
+
+The attached physician note from Dr. Ramaswamy dated April 11, 2026
+documents: "67-year-old female with 4 weeks of progressive right L5
+radiculopathy, new-onset foot drop (4/5 dorsiflexion strength, down
+from 5/5 two weeks prior), diminished right patellar reflex, and
+positive straight leg raise at 30 degrees. Patient reports urinary
+hesitancy x 5 days. Rule out cauda equina syndrome, severe lumbar
+stenosis, or disc herniation with nerve root compression."
+
+Anthem's reviewing medical director determined that four weeks of
+symptoms, rather than six, does not satisfy CG-RAD-01 duration
+criteria, and that foot drop alone does not rise to the level of
+"progressive severe deficit" as defined in the policy.
+
+WHAT YOU WILL PAY IF YOU PROCEED
+--------------------------------
+If you choose to receive this service without authorization, you will
+be responsible for the full billed charges, estimated at $2,845.00.
+This amount will NOT apply to your deductible or out-of-pocket maximum.
+
+YOUR RIGHT TO APPEAL
+--------------------
+You have the right to appeal this decision. There are TWO levels:
+
+1. INTERNAL APPEAL (Level 1)
+   - Must be filed within 180 days of the date of this notice
+     (by October 14, 2026).
+   - Standard decision: within 30 days of receipt.
+   - Submit to:
+        Anthem Grievance and Appeals
+        P.O. Box 4310
+        Woodland Hills, CA 91365-4310
+        Fax: 1-888-458-1406
+        Online: www.anthem.com/ca/member/appeals
+
+2. EXPEDITED APPEAL
+   - If your physician certifies that a delay could seriously
+     jeopardize your life, health, or ability to regain maximum
+     function, you may request an expedited appeal.
+   - Decision rendered within 72 hours.
+   - Phone: 1-800-365-0609
+
+3. EXTERNAL REVIEW (after Internal Appeal, or simultaneously if
+   expedited)
+   - Under the federal Affordable Care Act and ERISA 29 U.S.C.
+     section 1133, you have the right to an Independent External
+     Review by an Independent Review Organization (IRO) at no cost
+     to you.
+   - In California, you may also request an Independent Medical
+     Review (IMR) through the California Department of Managed
+     Health Care (DMHC) at 1-888-466-2219 or www.dmhc.ca.gov.
+   - IMR decisions are binding on Anthem.
+
+INFORMATION TO INCLUDE WITH YOUR APPEAL
+---------------------------------------
+- A copy of this denial notice.
+- A letter of medical necessity from Dr. Ramaswamy updating
+  neurologic exam findings.
+- Any imaging, PT notes, or consultation reports supporting urgency.
+- Clinical literature (e.g., NASS 2020 Lumbar Disc Herniation
+  guidelines, ACR Appropriateness Criteria 2021 Low Back Pain).
+
+YOUR RIGHTS UNDER ERISA
+-----------------------
+This plan is governed by the Employee Retirement Income Security Act
+of 1974 (ERISA). You have the right, upon request and free of
+charge, to reasonable access to and copies of all documents, records,
+and other information relevant to your claim, including the specific
+rule, guideline, protocol, or criterion relied upon in making this
+decision (Anthem Medical Policy CG-RAD-01 is available upon request).
+
+You also have the right to bring a civil action under ERISA section
+502(a) following an adverse final determination.
+
+QUESTIONS
+---------
+Member Services: 1-800-274-7767 (TTY 711), Monday-Friday
+8:00 a.m. - 8:00 p.m. Pacific.
+
+If you need help understanding this notice or filing an appeal, you
+may contact:
+  - California DMHC Help Center: 1-888-466-2219
+  - California Consumer Assistance Program: 1-888-804-3536
+  - Patient Advocate Foundation: 1-800-532-5274
+
+Sincerely,
+
+/s/ Dr. Kenneth P. Walsh, MD
+Medical Director, Prior Authorization
+Anthem Blue Cross of California
+License No. A-48921
+
+cc: Dr. Anika Ramaswamy, MD (ordering provider)
+    Cedars-Sinai Imaging Center (facility)
+    Member file
+
+--------------------------------------------------------------------
+NONDISCRIMINATION NOTICE: Anthem Blue Cross complies with applicable
+Federal civil rights laws and does not discriminate on the basis of
+race, color, national origin, age, disability, or sex. Language
+assistance services are available free of charge. Call
+1-800-274-7767 (TTY 711).
+
+ATENCION: Si habla espanol, tiene a su disposicion servicios
+gratuitos de asistencia linguistica. Llame al 1-800-274-7767 (TTY 711).
+
+This notice is provided pursuant to 29 C.F.R. section 2560.503-1
+and 45 C.F.R. section 147.136.
+====================================================================

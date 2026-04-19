@@ -1,0 +1,44 @@
+[
+  {
+    "provider": "Apria Healthcare",
+    "phone": "800-277-4288",
+    "website": "https://www.apria.com/",
+    "serviceArea": "nationwide",
+    "emergencyRental": true
+  },
+  {
+    "provider": "Lincare",
+    "phone": "800-284-2006",
+    "website": "https://www.lincare.com/",
+    "serviceArea": "nationwide",
+    "emergencyRental": true
+  },
+  {
+    "provider": "Rotech Healthcare",
+    "phone": "888-768-3241",
+    "website": "https://www.rotech.com/",
+    "serviceArea": "nationwide",
+    "emergencyRental": true
+  },
+  {
+    "provider": "AdaptHealth",
+    "phone": "855-339-1099",
+    "website": "https://www.adapthealth.com/",
+    "serviceArea": "nationwide",
+    "emergencyRental": true
+  },
+  {
+    "provider": "Inogen (portable oxygen concentrators)",
+    "phone": "800-374-9038",
+    "website": "https://www.inogen.com/",
+    "serviceArea": "nationwide",
+    "emergencyRental": false
+  },
+  {
+    "provider": "VieMed Healthcare",
+    "phone": "337-504-3802",
+    "website": "https://www.viemed.com/",
+    "serviceArea": "nationwide (respiratory/ventilation focus)",
+    "emergencyRental": true
+  }
+]

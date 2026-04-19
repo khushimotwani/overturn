@@ -1,5 +1,11 @@
 import { redis, redisSub } from "./redis";
-import type { AdverseActionCandidate, Classification, ResearchResult } from "./types";
+import type {
+  AdverseActionCandidate,
+  CarePathwayResult,
+  Classification,
+  ResearchResult,
+  UrgencyTier,
+} from "./types";
 
 // ── Event type map — defines all inter-agent events ──
 
@@ -12,6 +18,15 @@ interface EventMap {
   "case.classified": {
     caseId: string;
     classification: Classification;
+  };
+  "case.triaged": {
+    caseId: string;
+    urgency: UrgencyTier;
+    classification: Classification;
+  };
+  "case.pathway_executed": {
+    caseId: string;
+    pathway: CarePathwayResult;
   };
   "case.researched": {
     caseId: string;
