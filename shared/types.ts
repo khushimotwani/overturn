@@ -76,7 +76,12 @@ export type User = z.infer<typeof UserSchema>;
 export const ClassificationSchema = z.object({
   caseType: CaseType,
   legalFramework: LegalFramework,
-  insurer: z.string(),
+  // Surprise bills ingested via Knot may not have an insurer name yet; the
+  // researcher backfills this later from the user's policy. Treat empty/null
+  // as "unknown" rather than rejecting the classification outright.
+  insurer: z
+    .union([z.string(), z.null()])
+    .transform((v) => v ?? "Unknown insurer"),
   diagnosisCode: z.string().nullish(),
   procedureCode: z.string().nullish(),
   denialReason: z.string(),

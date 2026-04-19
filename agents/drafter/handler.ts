@@ -57,7 +57,7 @@ export async function handleDraft(
 
   await sql`
     UPDATE cases SET
-      status = 'pending_approval',
+      status = 'drafted',
       drafted_appeal_text = ${appealText},
       drafted_appeal_url = ${appealUrl}
     WHERE id = ${caseId}
