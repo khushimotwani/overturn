@@ -884,7 +884,7 @@ function CarePathwaySection() {
   return (
     <section
       ref={ref}
-      className="relative py-32 overflow-hidden bg-gradient-to-br from-ink-950 via-ink-900 to-[#2a0812] text-bone"
+      className="relative py-32 overflow-hidden bg-gradient-to-br from-[#05070d] via-ink-900 to-[#2a0812] text-bone"
     >
       <motion.div
         style={{ y: bgY }}
