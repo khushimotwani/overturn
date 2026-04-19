@@ -20,7 +20,7 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace("/login");
-    else if (user.onboardingComplete) router.replace("/");
+    else if (user.onboardingComplete) router.replace("/dashboard");
   }, [user, loading, router]);
 
   async function onUploadPolicy(e: React.ChangeEvent<HTMLInputElement>) {
@@ -49,7 +49,7 @@ export default function OnboardingPage() {
         policyFileName: policyFileName ?? undefined,
       });
       await refresh();
-      router.replace("/");
+      router.replace("/dashboard");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "failed");
     } finally {

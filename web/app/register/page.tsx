@@ -16,7 +16,7 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) router.replace(user.onboardingComplete ? "/" : "/onboarding");
+    if (!loading && user) router.replace(user.onboardingComplete ? "/dashboard" : "/onboarding");
   }, [user, loading, router]);
 
   async function onSubmit(e: React.FormEvent) {

@@ -7,7 +7,7 @@ import { useAuth } from "./AuthProvider";
 import { BrandMark } from "./BrandMark";
 
 const TABS = [
-  { key: "overview", label: "Overview", href: "/" },
+  { key: "overview", label: "Overview", href: "/dashboard" },
   { key: "admin", label: "Simulator", href: "/admin" },
   { key: "settings", label: "Settings", href: "/settings" },
 ] as const;
@@ -36,7 +36,7 @@ export function TopNav({ active = "overview", caseCount }: Props) {
   return (
     <header className="sticky top-0 z-30 border-b border-ink-100 bg-white/85 backdrop-blur">
       <div className="mx-auto max-w-7xl px-6 py-3 flex items-center gap-6">
-        <Link href="/">
+        <Link href="/dashboard">
           <BrandMark size="md" />
         </Link>
 
